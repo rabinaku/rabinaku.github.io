@@ -1187,11 +1187,12 @@ function renderForm() {
   $('form').innerHTML = h;
   $('form').querySelectorAll('[data-k]').forEach((el) => el.addEventListener('input', () => {
     V[el.dataset.k] = el.value;
-    if (SRC[el.dataset.k]) { SRC[el.dataset.k] = 'ubah'; }
+    if (SRC[el.dataset.k]) { if (SRC[el.dataset.k] === 'hitung') NOTE[el.dataset.k] = ''; SRC[el.dataset.k] = 'ubah'; }
     refreshField(el.dataset.k); refreshChecks();
     if (el.dataset.k === 'tgl_surat') renderSppn();
     if (el.dataset.k === 'wali') rememberWali(el.value);
     if (el.dataset.k === 'pend' || el.dataset.k === 'tgl_lahir') autoEdu();
+    if (['pj_hub', 'pj_nama', 'tgl_lahir', 'pj_umur'].includes(el.dataset.k) || /^(ps|anak\d|sdr\d)_/.test(el.dataset.k)) autoPj();
   }));
   $('form').querySelectorAll('[data-split]').forEach((b) => b.addEventListener('click', () => splitNames(b.dataset.split)));
   Object.keys(TYPES).forEach(refreshField);
@@ -1449,6 +1450,68 @@ const EDU_CHAIN = {
   'Diploma': ['sd_th', 'smp_th', 'sma_th', 'd3_th'], 'Sarjana': ['sd_th', 'smp_th', 'sma_th', 's1_th'],
   'Pascasarjana': ['sd_th', 'smp_th', 'sma_th', 's1_th', 's2_th'],
 };
+// ---------------------------------------------------------------- penjamin otomatis
+const PJ_REL = [ // [pola, selisih umur thd WBP, jenis kelamin] — urutan penting (pola khusus dulu)
+  [/MERTUA/, 27, null], [/KEPONAKAN/, -18, null], [/MENANTU/, -24, null], [/CUCU/, -45, null],
+  [/AYAH|BAPAK/, 28, 'L'], [/IBU/, 24, 'P'], [/KAKEK/, 50, 'L'], [/NENEK/, 47, 'P'],
+  [/PAMAN|\bOM\b/, 22, 'L'], [/BIBI|TANTE/, 20, 'P'], [/SUAMI/, 3, 'L'], [/ISTRI/, -3, 'P'],
+  [/ANAK/, -24, null], [/KAKAK/, 3, null], [/ADIK/, -3, null], [/SAUDARA|SDR/, 2, null], [/SEPUPU/, 0, null],
+];
+function umurWbp() {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(V.tgl_lahir || '')); if (!m) return null;
+  const now = new Date(); let a = now.getFullYear() - +m[1];
+  if (now.getMonth() + 1 < +m[2] || (now.getMonth() + 1 === +m[2] && now.getDate() < +m[3])) a--;
+  return a;
+}
+function kerabatDikenal(nama) { // cari penjamin di data keluarga (umur, L/P, pekerjaan)
+  const n = String(nama || '').trim().toUpperCase(); if (!n) return null;
+  const same = (x) => String(x || '').trim().toUpperCase() === n;
+  if (same(V.ps_nama)) return { umur: V.ps_umur, lp: V.jk === 'Perempuan' ? 'L' : 'P', kerja: V.ps_kerja };
+  for (let i = 1; i <= 5; i++) if (same(V['anak' + i + '_nama'])) return { umur: V['anak' + i + '_umur'], lp: V['anak' + i + '_lp'], kerja: V['anak' + i + '_kerja'] };
+  for (let i = 1; i <= 7; i++) if (same(V['sdr' + i + '_nama'])) return { umur: V['sdr' + i + '_umur'], lp: V['sdr' + i + '_lp'], kerja: V['sdr' + i + '_kerja'] };
+  if (same(V.ayah_nama)) return { lp: 'L', kerja: V.ayah_kerja };
+  if (same(V.ibu_nama)) return { lp: 'P', kerja: V.ibu_kerja };
+  return null;
+}
+function acak(pilihan) { // [[nilai, bobot], ...]
+  const tot = pilihan.reduce((a, x) => a + x[1], 0); let r = Math.random() * tot;
+  for (const [v, w] of pilihan) { if ((r -= w) < 0) return v; } return pilihan[0][0];
+}
+function kerjaAcak(lp, umur) {
+  if (lp === 'P') return umur >= 60 ? acak([['IRT', 85], ['PETANI', 10], ['PEDAGANG', 5]])
+    : acak([['IRT', 75], ['PEDAGANG', 10], ['PETANI', 8], ['WIRASWASTA', 7]]);
+  if (umur != null && umur < 25) return acak([['WIRASWASTA', 40], ['BURUH HARIAN LEPAS', 35], ['KARYAWAN SWASTA', 25]]);
+  if (umur != null && umur >= 60) return acak([['PETANI', 60], ['PEDAGANG', 20], ['WIRASWASTA', 20]]);
+  return acak([['PETANI', 35], ['WIRASWASTA', 25], ['PEDAGANG', 15], ['BURUH HARIAN LEPAS', 15], ['KARYAWAN SWASTA', 10]]);
+}
+const bolehIsi = (k) => SRC[k] !== 'ubah' && (!String(V[k] ?? '').trim() || SRC[k] === 'hitung' || SRC[k] === 'saran');
+function setAuto(k, v, note) {
+  if (String(V[k] ?? '') === String(v ?? '') && NOTE[k] === note) return;
+  if (v === '' || v == null) { delete V[k]; delete SRC[k]; NOTE[k] = ''; } else { V[k] = String(v); SRC[k] = 'hitung'; NOTE[k] = note; }
+  const el = document.querySelector(`[data-k="${k}"]`); if (el) el.value = V[k] ?? ''; refreshField(k);
+}
+let pjProfil = '';
+function autoPj() {
+  const hub = String(V.pj_hub || '').toUpperCase();
+  const kenal = kerabatDikenal(V.pj_nama);
+  const rel = PJ_REL.find(([re]) => re.test(hub));
+  const uw = umurWbp();
+  let umur = null, ket = '';
+  if (kenal && Number(kenal.umur) > 0) { umur = Math.round(Number(kenal.umur)); ket = 'Dari data keluarga di SDP'; }
+  else if (rel && uw != null) { umur = Math.max(17, uw + rel[1]); ket = `Perkiraan: umur WBP ${uw} ${rel[1] >= 0 ? '+' : '−'} ${Math.abs(rel[1])} (${hub.toLowerCase()}) – ubah bila tahu`; }
+  if (bolehIsi('pj_umur')) setAuto('pj_umur', umur, ket);
+  const u = Number(V.pj_umur) || umur;
+  const lp = (rel && rel[2]) || (kenal && /^[LP]$/.test(kenal.lp || '') && kenal.lp) || 'L';
+  if (bolehIsi('pj_kerja')) {
+    const kk = kenal && String(kenal.kerja || '').trim().toUpperCase();
+    if (kk && !/ALMARHUM|MENINGGAL|^-$/.test(kk) && !(lp === 'L' && kk === 'IRT')) { setAuto('pj_kerja', kk, 'Dari data keluarga di SDP'); pjProfil = ''; }
+    else {
+      const band = u == null ? '?' : u < 25 ? 'muda' : u >= 60 ? 'tua' : 'dewasa';
+      const prof = lp + '|' + band;
+      if (prof !== pjProfil || !String(V.pj_kerja || '').trim()) { setAuto('pj_kerja', kerjaAcak(lp, u), 'Dipilih acak sesuai jenis kelamin & umur – ubah bila tahu'); pjProfil = prof; }
+    }
+  }
+}
 function autoEdu() {
   const m = /^(\d{4})-\d{2}-\d{2}$/.exec(String(V.tgl_lahir || ''));
   const chain = EDU_CHAIN[V.pend] || [];
@@ -1708,7 +1771,7 @@ function resetData() { for (const o of [V, SRC, NOTE]) for (const k of Object.ke
 function showReview() {
   ['reviewCard', 'sppnCard', 'dlCard'].forEach((id) => $(id).classList.remove('hidden'));
   $('confirmBox').checked = false;
-  autoEdu();
+  autoEdu(); pjProfil = ''; autoPj();
   renderForm(); renderSppn(); refreshChecks();
 }
 $('manualBtn').addEventListener('click', () => {
