@@ -4816,7 +4816,7 @@ function barisDb(w, ubah) {
   const id = esc(w.id);
   const warnaSt = { "Aktif": "b-ok", "Tidak Aktif": "b-bad", "Lulus": "b-gold", "Arsip": "b-muted" }[w.st] || "b-muted";
   const kurang = [!w.jk ? "JK belum diisi" : "", !(w.hr || []).length ? "jadwal belum ada" : ""].filter(Boolean);
-  const sub = [w.jk === "P" ? "Putri" : w.jk === "L" ? "Putra" : "", w.bl ? "Blok " + w.bl : "", w.kl ? "keluar " + tglPendek(w.kl[0]) + " (" + w.kl[1] + ")" : (w.hr || []).join(", ")].filter(Boolean).join(" · ");
+  const sub = [w.jk === "P" ? "Putri" : w.jk === "L" ? "Putra" : "", w.sh === "N" ? "Narapidana" : w.sh === "T" ? "Tahanan" : "", w.bl ? "Blok " + w.bl : "", w.kl ? "keluar " + tglPendek(w.kl[0]) + " (" + w.kl[1] + ")" : (w.hr || []).join(", ")].filter(Boolean).join(" · ");
   return '<div class="baris' + (DB.pilih[w.id] ? " selesai" : "") + '">' +
     (ubah ? '<input type="checkbox" data-pilih="' + id + '" aria-label="Pilih ' + esc(w.nm) + '"' + (DB.pilih[w.id] ? " checked" : "") + ' style="width:18px;height:18px">' : "") +
     '<button type="button" class="flex items-center gap-3 min-w-0 flex-1 text-left" data-kartu="' + id + '">' + avatar(w, 36) +
@@ -5240,7 +5240,8 @@ async function dialogWbp(id) {
     '<div class="grid gap-4">' +
     '<div><label class="lbl" for="fwNama">Nama lengkap</label><input class="inp" id="fwNama" maxlength="120" value="' + esc(w ? w.nm : "") + '"' + (bolehNama ? "" : " disabled") + ">" +
     (bolehNama ? "" : '<div class="bantu">Nama disamarkan untuk akun Anda sehingga tidak bisa diubah di sini.</div>') + "</div>" +
-    '<div class="grid sm:grid-cols-[160px_1fr] gap-4"><div><label class="lbl" for="fwJk">Jenis kelamin</label><select class="inp" id="fwJk">' + opsiJk + "</select></div>" +
+    '<div class="grid sm:grid-cols-[160px_160px_1fr] gap-4"><div><label class="lbl" for="fwJk">Jenis kelamin</label><select class="inp" id="fwJk">' + opsiJk + "</select></div>" +
+    '<div><label class="lbl" for="fwSh">Status</label><select class="inp" id="fwSh">' + [["", "Belum diisi"], ["N", "Narapidana"], ["T", "Tahanan"]].map(o => '<option value="' + o[0] + '"' + ((w ? (w.sh || "") : "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select></div>" +
     (blok ? '<div><label class="lbl" for="fwBl">Blok / kamar</label><input class="inp" id="fwBl" maxlength="40" placeholder="mis. 1B" value="' + esc(w ? (w.bl || "") : "") + '"></div>' : "<div></div>") + "</div>" +
     '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="fwPj"' + (w && w.pj ? " checked" : "") + ' style="width:18px;height:18px"><span><b>WBP pengajar</b> <span class="mini muted">membantu peserta magang mengajar di aula</span></span></label>' +
     '<div><div class="lbl">Jadwal hari belajar</div>' + chipHari("fwHari", w ? (w.hr || []) : (ingat.hari || [])) +
@@ -5282,7 +5283,7 @@ async function dialogWbp(id) {
       if (bolehNama && !nama) throw new Error("Nama wajib diisi.");
       const d = {
         id: w ? w.id : "", nama: nama, jk: root.querySelector("#fwJk").value,
-        tm: root.querySelector("#fwTm").value, aw: {}, tg: {}, hari: ambilChipHari(root.querySelector("#fwHari")), pj: root.querySelector("#fwPj").checked
+        tm: root.querySelector("#fwTm").value, aw: {}, tg: {}, hari: ambilChipHari(root.querySelector("#fwHari")), pj: root.querySelector("#fwPj").checked, sh: root.querySelector("#fwSh").value
       };
       if (!d.jk) throw new Error("Pilih jenis kelamin.");
       if (!d.hari.length) throw new Error("Pilih minimal satu hari jadwal belajar.");
@@ -5782,7 +5783,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.5";
+const VERSI_UI = "10.6";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -6802,7 +6803,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.5";
+const VERSI = "10.6";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -6828,7 +6829,7 @@ const SKEMA = {
     "Level_Sekarang_BTQ", "Level_Sekarang_Sholat", "Level_Sekarang_Membaca",
     "Level_Target_BTQ", "Level_Target_Sholat", "Level_Target_Membaca", "Status",
     "Alamat", "Blok", "Hari_Jadwal", "Arsip", "Tanggal_Lulus", "Jenis_Kelamin", "Tanggal_Masuk",
-    "Tanggal_Keluar", "Alasan_Keluar", "Peran"],
+    "Tanggal_Keluar", "Alasan_Keluar", "Peran", "Status_Hukum"],
   LOG: ["ID_Monitoring", "Tanggal_Input", "ID_WBP", "Kategori", "Level_Tercapai", "Catatan_Pembina", "Diinput_Oleh", "Jenis", "Waktu_Input"],
   ABS: ["Tanggal", "ID_WBP", "Status", "Keterangan", "Dicatat_Oleh", "Waktu"],
   LIBUR: ["Tanggal", "Keterangan", "Lingkup"],
@@ -7472,6 +7473,7 @@ function muatModel_() {
       tglMasuk: fmtTgl_(ambil(r, "Tanggal_Masuk")), arsip: bool_(ambil(r, "Arsip")),
       tglKeluar: fmtTgl_(ambil(r, "Tanggal_Keluar")), alasanKeluar: String(ambil(r, "Alasan_Keluar") || ""),
       pengajar: /^pengajar$/i.test(String(ambil(r, "Peran")).trim()),
+      statusHukum: kodeStatusHukum_(ambil(r, "Status_Hukum")),
       stSheet: String(ambil(r, "Status")), tlSheet: fmtTgl_(ambil(r, "Tanggal_Lulus")),
       awal: {}, target: {}, ikut: {}, awalVal: {}, targetVal: {}, skSheet: {}
     };
@@ -7807,7 +7809,7 @@ function ringkasWbp_(M, w, ctx, perBulan) {
   const lbl = (p, idx) => idx >= 0 ? LEVEL_MAP[p][idx] : "";
   const sbl = PROGRAM.map(p => w.ikut[p] ? sebelumTgl_(M, w, p, M.hariIni) : null);
   const o = {
-    id: w.id, nm: ctx.nama(w), jk: w.jk, st: a.status, ar: w.arsip ? 1 : 0, pj: w.pengajar ? 1 : 0,
+    id: w.id, nm: ctx.nama(w), jk: w.jk, st: a.status, ar: w.arsip ? 1 : 0, pj: w.pengajar ? 1 : 0, sh: w.statusHukum || "",
     kl: w.arsip && (w.tglKeluar || w.alasanKeluar) ? [w.tglKeluar, w.alasanKeluar] : undefined,
     hr: w.hari, tm: w.tglMasuk, tl: a.tglLulus, mu: a.mulai, or: a.orientasiAkhir,
     aw: PROGRAM.map(p => w.awalVal[p]),
@@ -9305,6 +9307,7 @@ function saveWBP(token, d) {
     const t = tabel_("WBP");
     const nilai = { Jenis_Kelamin: jk, Hari_Jadwal: hari.join(", ") };
     if (d.pj !== undefined && d.pj !== null) nilai.Peran = d.pj ? "Pengajar" : "";
+    if (d.sh !== undefined && d.sh !== null) nilai.Status_Hukum = teksStatusHukum_(d.sh);
     PROGRAM.forEach(q => { nilai["Level_Awal_" + q] = String(d.aw[q]); nilai["Level_Target_" + q] = String(d.tg[q]); });
 
     if (d.id) {
@@ -9379,9 +9382,16 @@ function tambahBanyakWBP(token, daftar, umum) {
   return { success: true, n: n, message: n + " WBP ditambahkan." + (gagal.length ? " " + gagal.length + " gagal: " + gagal.slice(0, 3).join("; ") + (gagal.length > 3 ? "…" : "") : "") };
 }
 
+// Status hukum: N = Narapidana, T = Tahanan
+function kodeStatusHukum_(v) {
+  const s = String(v || "").trim().toUpperCase();
+  return /^N/.test(s) ? "N" : /^T/.test(s) ? "T" : "";
+}
+function teksStatusHukum_(v) { const k = kodeStatusHukum_(v); return k === "N" ? "Narapidana" : k === "T" ? "Tahanan" : ""; }
+
 function bulkUpdateWBP(token, ids, aksi, nilai) {
   const ctx = otorisasi_(token, "act_edit_wbp");
-  if (["arsip", "jk", "hari"].indexOf(aksi) === -1) return gagal_("Aksi tidak dikenal.");
+  if (["arsip", "jk", "hari", "sh"].indexOf(aksi) === -1) return gagal_("Aksi tidak dikenal.");
   if (!Array.isArray(ids) || !ids.length) return gagal_("Pilih minimal satu WBP.");
   if (aksi === "jk" && ["L", "P"].indexOf(String(nilai)) === -1) return gagal_("Jenis kelamin tidak valid.");
   if (aksi === "jk" && nilai === "P" && ctx.akses !== "semua") return gagal_("Hanya guru perempuan atau admin yang boleh menetapkan WBP perempuan.");
@@ -9391,14 +9401,14 @@ function bulkUpdateWBP(token, ids, aksi, nilai) {
     const t = tabel_("WBP"), c = t.c;
     if (t.v.length < 2) return gagal_("Belum ada data WBP.");
     const W = petaWbp_();
-    const kolom = { arsip: "Arsip", jk: "Jenis_Kelamin", hari: "Hari_Jadwal" }[aksi];
+    const kolom = { arsip: "Arsip", jk: "Jenis_Kelamin", hari: "Hari_Jadwal", sh: "Status_Hukum" }[aksi];
     const isi = t.v.slice(1).map(r => [r[c[kolom]]]);
     let ok = 0, tolak = 0;
     (ids || []).slice(0, 3000).forEach(id => {
       const w = W[String(id)];
       if (!w) return;
       if (!bolehWbp_(ctx.akses, w.jk)) { tolak++; return; }
-      isi[w.row - 2][0] = aksi === "arsip" ? !!nilai : aksi === "jk" ? nilai : hari.join(", ");
+      isi[w.row - 2][0] = aksi === "arsip" ? !!nilai : aksi === "jk" ? nilai : aksi === "sh" ? teksStatusHukum_(nilai) : hari.join(", ");
       ok++;
     });
     if (ok) {
