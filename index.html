@@ -1760,6 +1760,7 @@ function ikutMateri(w, p) { const i = PROGRAM.indexOf(p); return !!(w && w.aw &&
 // jadwal pengganti; kelompok yang dipanggil lewat jadwal pengganti ikut terjadwal
 function terjadwal(w, tgl) {
   if (!w || w.ar) return false;
+  if (kegiatanWbp(w, tgl)) return false;
   const hr = w.hr || [], g = gantiPada(tgl, w.jk);
   if (g && hr.indexOf(g.panggil) !== -1) return true;
   if (hr.indexOf(namaHari(tgl)) === -1 || liburKhusus(tgl, w.jk)) return false;
@@ -1770,6 +1771,8 @@ function liburJadwal(w, tgl) { return !!(w && !w.ar && (w.hr || []).indexOf(nama
 function gantiPada(tgl, jk) { return (S.ganti || []).find(x => x.tgl === tgl && x.jk === jk) || null; }
 // Alasan WBP terjadwal itu tidak belajar hari ini (untuk judul kelompok di daftar)
 function alasanLibur(w, tgl) {
+  const kg = kegiatanWbp(w, tgl);
+  if (kg) return "Ikut kegiatan: " + kg.nama + " (" + teksSasaranKegiatan(kg) + ")";
   const k = liburKhusus(tgl, w.jk), g = gantiPada(tgl, w.jk), jk = w.jk === "P" ? "Putri" : "Putra";
   if (k) return jk + " libur" + (k !== "Libur" ? ": " + k : "");
   if (g) return "Kelompok " + namaHari(tgl) + " " + jk.toLowerCase() + " diliburkan, diganti kelompok " + g.panggil;
@@ -2182,7 +2185,7 @@ const MENU = [
   { id: "pengaturan", label: "Pengaturan", ikon: "fa-gear", boleh: () => S.role === "admin",
     sub: [{ id: "umum", label: "Umum & hadiah", ikon: "fa-sliders" }, { id: "pengguna", label: "Pengguna", ikon: "fa-users" },
           { id: "akses", label: "Hak akses", ikon: "fa-user-shield" },
-          { id: "libur", label: "Hari libur", ikon: "fa-umbrella-beach" }, { id: "sistem", label: "Cadangan & log", ikon: "fa-database" }] }
+          { id: "libur", label: "Libur & kegiatan", ikon: "fa-umbrella-beach" }, { id: "sistem", label: "Cadangan & log", ikon: "fa-database" }] }
 ];
 function menuBoleh() { return MENU.filter(m => m.boleh()).map(m => Object.assign({}, m, { sub: m.sub ? m.sub.filter(s => !s.boleh || s.boleh()) : null })); }
 function viewBoleh(id) { return menuBoleh().some(m => m.id === id); }
@@ -4758,12 +4761,12 @@ function renderDatabase() {
     reset: () => { DB.st = ""; DB.jk = ""; DB.hari = ""; DB.kurang = false; ulang(); }
   };
   v.innerHTML = kepalaHal("Data WBP", "Nama, jenis kelamin, jadwal hari belajar, level awal, dan target tiap materi.",
-    (ubah ? '<button type="button" class="btn" id="dbNaskah" title="Naskah panggilan untuk dibacakan lewat mic"><i class="fa-solid fa-bullhorn"></i>Naskah panggilan</button><button type="button" class="btn" id="dbTempel" title="Tambah banyak sekaligus dari Excel atau PDF"><i class="fa-solid fa-paste"></i>Tempel daftar</button><button type="button" class="btn btn-primary" id="dbTambah"><i class="fa-solid fa-user-plus"></i>Tambah</button>' : "")) +
+    (ubah ? '<button type="button" class="btn" id="dbBagi" title="Bagi WBP ke hari belajar secara merata"><i class="fa-solid fa-shuffle"></i>Bagi jadwal</button><button type="button" class="btn" id="dbNaskah" title="Naskah panggilan untuk dibacakan lewat mic"><i class="fa-solid fa-bullhorn"></i>Naskah panggilan</button><button type="button" class="btn" id="dbTempel" title="Tambah banyak sekaligus dari Excel atau PDF"><i class="fa-solid fa-paste"></i>Tempel daftar</button><button type="button" class="btn btn-primary" id="dbTambah"><i class="fa-solid fa-user-plus"></i>Tambah</button>' : "")) +
     '<div class="mb-4">' + htmlSaring(cfg) + "</div>" +
     '<div id="dbMassal"></div><div id="dbTabel"></div>';
   pasangSaring(cfg);
   el("dbEkspor").onclick = eksporDatabase;
-  if (ubah) { el("dbTambah").onclick = () => dialogWbp(""); el("dbTempel").onclick = dialogTempelWbp; el("dbNaskah").onclick = dialogNaskahPanggilan; }
+  if (ubah) { el("dbTambah").onclick = () => dialogWbp(""); el("dbTempel").onclick = dialogTempelWbp; el("dbNaskah").onclick = dialogNaskahPanggilan; el("dbBagi").onclick = dialogBagiJadwal; }
   pasangTabelDb(el("dbTabel"));
   gambarDatabase();
 }
@@ -4894,6 +4897,142 @@ function gambarMassal() {
   };
 }
 
+// ---------- Kegiatan rutin mingguan (One Day One Juz, olahraga, dll.) ----------
+function blokHuruf(s) {
+  const t = String(s || "").toUpperCase().replace(/^BLOK\s*/, "").trim();
+  let m = /^\d+\s*([A-Z])$/.exec(t);
+  if (m) return m[1];
+  m = /^([A-Z])(\s*\d+)?$/.exec(t);
+  return m ? m[1] : "";
+}
+function daftarKegiatan() { return (S.settings && S.settings.kegiatan) || []; }
+function kegiatanPadaHari(w, hr) {
+  const b = blokHuruf(w && w.bl);
+  return daftarKegiatan().find(k => (k.hari || []).indexOf(hr) !== -1 && (!k.jk || k.jk === w.jk) && (!(k.blok || []).length || (b && k.blok.indexOf(b) !== -1))) || null;
+}
+function kegiatanWbp(w, tgl) { return kegiatanPadaHari(w, namaHari(tgl)); }
+function teksSasaranKegiatan(k) {
+  const blok = (k.blok || []).length ? "Blok " + k.blok.join(", ") : "Semua blok";
+  return blok + (k.jk === "L" ? " · putra" : k.jk === "P" ? " · putri" : "");
+}
+function pasangKegiatan(kotak) {
+  let daftar = JSON.parse(JSON.stringify(daftarKegiatan()));
+  const baca = () => {
+    daftar = daftar.map((k, i) => ({
+      nama: (kotak.querySelector('[data-kg-nama="' + i + '"]') || {}).value || "",
+      hari: ambilChipHari(kotak.querySelector("#kgHari" + i)),
+      blok: String((kotak.querySelector('[data-kg-blok="' + i + '"]') || {}).value || "").toUpperCase().split(/[^A-Z]+/).filter(Boolean),
+      jk: (kotak.querySelector('[data-kg-jk="' + i + '"]') || {}).value || ""
+    }));
+  };
+  const gambar = () => {
+    kotak.innerHTML = '<h2 class="h3 mb-1">Kegiatan rutin mingguan</h2>' +
+      '<p class="bantu mb-3">Kegiatan lain yang rutin setiap minggu, misalnya One Day One Juz atau olahraga. Pada hari kegiatan, WBP dari blok yang dipilih tidak dijadwalkan belajar dan tidak ikut dipanggil.</p>' +
+      (daftar.length ? '<div class="grid gap-3">' + daftar.map((k, i) =>
+        '<div class="panel-2 p-3 grid gap-3">' +
+        '<div class="flex gap-2 items-end"><div class="flex-1"><label class="lbl" for="kgNama' + i + '">Nama kegiatan</label><input class="inp" id="kgNama' + i + '" data-kg-nama="' + i + '" maxlength="40" value="' + esc(k.nama || "") + '" placeholder="mis. One Day One Juz"></div>' +
+        '<button type="button" class="btn btn-ghost btn-ikon" data-kg-hapus="' + i + '" title="Hapus kegiatan" aria-label="Hapus kegiatan"><i class="fa-solid fa-trash-can t-bad"></i></button></div>' +
+        '<div><div class="lbl">Hari</div>' + chipHari("kgHari" + i, k.hari || []) + "</div>" +
+        '<div class="grid sm:grid-cols-2 gap-3"><div><label class="lbl" for="kgBlok' + i + '">Blok</label><input class="inp" id="kgBlok' + i + '" data-kg-blok="' + i + '" value="' + esc((k.blok || []).join(", ")) + '" placeholder="kosongkan = semua blok, atau mis. A, B"></div>' +
+        '<div><label class="lbl" for="kgJk' + i + '">Untuk</label><select class="inp" id="kgJk' + i + '" data-kg-jk="' + i + '">' +
+        [["", "Putra dan putri"], ["L", "Putra saja"], ["P", "Putri saja"]].map(o => '<option value="' + o[0] + '"' + ((k.jk || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select></div></div></div>").join("") + "</div>"
+        : '<div class="kosong-isi">Belum ada kegiatan rutin.</div>') +
+      '<div class="flex gap-2 mt-3 flex-wrap"><button type="button" class="btn" id="kgTambah"><i class="fa-solid fa-plus"></i>Tambah kegiatan</button>' +
+      '<button type="button" class="btn btn-primary" id="kgSimpan"><i class="fa-solid fa-floppy-disk"></i>Simpan kegiatan</button></div>';
+    daftar.forEach((k, i) => pasangChipHari(kotak.querySelector("#kgHari" + i)));
+    kotak.querySelector("#kgTambah").onclick = () => { baca(); daftar.push({ nama: "", hari: [], blok: [], jk: "" }); gambar(); };
+    kotak.querySelectorAll("[data-kg-hapus]").forEach(b => b.onclick = () => { baca(); daftar.splice(+b.dataset.kgHapus, 1); gambar(); });
+    kotak.querySelector("#kgSimpan").onclick = async () => {
+      baca();
+      const isi = daftar.filter(k => k.nama.trim() || k.hari.length);
+      await aksi("saveKegiatan", [S.token, isi], { sesudah: () => { S.hariData = {}; return sesudahAdmin(true); } });
+    };
+  };
+  gambar();
+}
+
+// ---------- Bagi jadwal otomatis ----------
+// Membagi WBP ke hari belajar secara merata. Satu kamar tetap di hari yang sama (memudahkan panggilan lewat mic),
+// blok yang ada kegiatan pada suatu hari tidak ditempatkan di hari itu. WBP pengajar tidak diubah.
+function bagiJadwal(o) {
+  const calon = (S.wbps || []).filter(w => !w.ar && !w.pj && (o.semua || !(w.hr || []).length) && (S.akses === "semua" || w.jk !== "P"));
+  const grup = {};
+  calon.forEach(w => {
+    const km = kunciKamar(w.bl).teks;
+    const key = o.kamar && km ? "K|" + w.jk + "|" + km : "W|" + w.id;
+    (grup[key] = grup[key] || []).push(w);
+  });
+  const unit = [];
+  Object.keys(grup).forEach(k => { const g = grup[k]; for (let i = 0; i < g.length; i += o.batas) unit.push(g.slice(i, i + o.batas)); });
+  unit.sort((a, b) => b.length - a.length);
+  const beban = {}, kamarHari = {};
+  o.hari.forEach(h => { beban[h] = 0; kamarHari[h] = []; });
+  const hasil = {}, lewat = [];
+  unit.forEach(u => {
+    const boleh = o.hari.filter(h => !u.some(w => kegiatanPadaHari(w, h)));
+    if (!boleh.length) { lewat.push(u.map(w => w.nm).join(", ")); return; }
+    const pilih = boleh.slice().sort((a, b) => beban[a] - beban[b] || o.hari.indexOf(a) - o.hari.indexOf(b)).slice(0, Math.min(o.kali, boleh.length))
+      .sort((a, b) => HARI.indexOf(a) - HARI.indexOf(b));
+    const km = kunciKamar(u[0].bl).teks;
+    pilih.forEach(h => { beban[h] += u.length; if (o.kamar && km && kamarHari[h].indexOf(km) === -1) kamarHari[h].push(km); });
+    u.forEach(w => { hasil[w.id] = pilih; });
+  });
+  return { hasil: hasil, beban: beban, kamarHari: kamarHari, lewat: lewat, n: calon.length };
+}
+async function dialogBagiJadwal() {
+  const bawaan = HARI.filter(h => ["Senin", "Selasa", "Rabu", "Kamis"].indexOf(h) !== -1);
+  const isi = '<div class="grid gap-4">' +
+    '<div><div class="lbl">Hari belajar yang tersedia</div>' + chipHari("bjHari", bawaan) + "</div>" +
+    '<div class="grid sm:grid-cols-2 gap-4">' +
+    '<div><label class="lbl" for="bjKali">Pertemuan per minggu untuk tiap WBP</label><select class="inp" id="bjKali"><option value="1">1 kali</option><option value="2">2 kali</option><option value="3">3 kali</option></select></div>' +
+    '<div><label class="lbl" for="bjBatas">Batas peserta per hari</label><input class="inp" id="bjBatas" type="number" min="1" value="' + (+(localStorage.getItem("rbk_batas") || 20)) + '"></div></div>' +
+    '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="bjKamar" checked style="width:18px;height:18px"><span>Satukan per kamar <span class="mini muted">(teman sekamar belajar di hari yang sama)</span></span></label>' +
+    '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="bjSemua" checked style="width:18px;height:18px"><span>Atur ulang semua WBP <span class="mini muted">(hapus centang = hanya yang belum punya jadwal)</span></span></label>' +
+    '<div id="bjPratinjau" class="panel-2 p-3 kecil"></div>' +
+    '<div class="bantu">WBP pengajar tidak diubah. Blok yang punya kegiatan rutin pada suatu hari tidak ditempatkan di hari itu.</div></div>';
+  let terakhir = null;
+  const hitung = (root) => {
+    const o = {
+      hari: ambilChipHari(root.querySelector("#bjHari")), kali: +root.querySelector("#bjKali").value,
+      batas: Math.max(1, +root.querySelector("#bjBatas").value || 20),
+      kamar: root.querySelector("#bjKamar").checked, semua: root.querySelector("#bjSemua").checked
+    };
+    const box = root.querySelector("#bjPratinjau");
+    if (!o.hari.length) { box.innerHTML = "Pilih minimal satu hari."; terakhir = null; return; }
+    const r = bagiJadwal(o);
+    terakhir = { o: o, r: r };
+    if (!r.n) { box.innerHTML = "Tidak ada WBP yang perlu diatur."; return; }
+    box.innerHTML = "<b>" + r.n + "</b> WBP akan dibagi:" +
+      '<div class="grid gap-1.5 mt-2">' + o.hari.map(h => {
+        const n = r.beban[h], lebih = n > o.batas;
+        return '<div class="flex gap-2 items-baseline"><b style="min-width:62px">' + h + '</b><span class="' + (lebih ? "t-bad font-bold" : "") + '">' + n + " WBP" + (lebih ? " (melebihi " + o.batas + ")" : "") + "</span>" +
+          (r.kamarHari[h].length ? '<span class="mini muted truncate">· kamar ' + esc(r.kamarHari[h].join(", ")) + "</span>" : "") + "</div>";
+      }).join("") + "</div>" +
+      (r.lewat.length ? '<div class="mini t-warn mt-2">Tidak dapat hari (semua hari terpakai kegiatan): ' + esc(r.lewat.join("; ")) + "</div>" : "");
+  };
+  const hasil = await dialog({
+    judul: "Bagi jadwal otomatis", lebar: 600, isi: isi,
+    tombol: [{ teks: "Batal", nilai: null }, { teks: "Terapkan jadwal", nilai: "ok", kelas: "btn-primary", utama: true }],
+    saatBuka: (root) => {
+      pasangChipHari(root.querySelector("#bjHari"));
+      root.addEventListener("change", () => hitung(root));
+      root.addEventListener("click", (ev) => { if (ev.target.closest("#bjHari")) setTimeout(() => hitung(root), 0); });
+      root.querySelector("#bjBatas").addEventListener("input", () => hitung(root));
+      hitung(root);
+    },
+    ambil: async (root) => {
+      hitung(root);
+      if (!terakhir || !Object.keys(terakhir.r.hasil).length) throw new Error("Belum ada pembagian yang bisa diterapkan.");
+      try { localStorage.setItem("rbk_batas", String(terakhir.o.batas)); } catch (e) { /* abaikan */ }
+      return await simpanDariDialog(root, "setJadwalBanyak", [S.token, terakhir.r.hasil]);
+    }
+  });
+  if (!hasil) return;
+  toast(hasil.message || "Jadwal tersimpan.", "ok");
+  S.tulisTerakhir = Date.now();
+  await muatData({ latar: true });
+}
+
 // ---------- Penanda WBP pengajar ----------
 function tandaPengajar(w) { return w && w.pj ? ' <span class="tanda-pengajar">Pengajar</span>' : ""; }
 
@@ -4929,7 +5068,9 @@ async function dialogNaskahPanggilan() {
   });
   if (!hasil) return;
   const halaman = hasil.hari.map(h => {
-    const semua = aktif.filter(w => w.hr.indexOf(h) !== -1);
+    const terkena = aktif.filter(w => w.hr.indexOf(h) !== -1 && kegiatanPadaHari(w, h));
+    const semua = aktif.filter(w => w.hr.indexOf(h) !== -1 && !kegiatanPadaHari(w, h));
+    const kgCatat = Array.from(new Set(terkena.map(w => { const k = kegiatanPadaHari(w, h); return k.nama + " (" + teksSasaranKegiatan(k) + ")"; })));
     const pengajar = semua.filter(w => w.pj);
     const peserta = semua.filter(w => !w.pj).map(w => Object.assign({ k: kunciKamar(w.bl) }, w))
       .sort((a, b) => (!a.k.blok - !b.k.blok) || a.k.blok.localeCompare(b.k.blok) || a.k.no - b.k.no || a.nm.localeCompare(b.nm));
@@ -4952,6 +5093,7 @@ async function dialogNaskahPanggilan() {
       (pengajar.length ? "<p><b>Pengajar:</b> " + esc(pengajar.map(w => namaPanggil(w.nm)).join(", ")) + ", harap naik ke " + esc(hasil.tempat) + ".</p>" : "") +
       perKamar.map(g => "<p><b>" + (g.k === "tanpa kamar" ? "Kamar belum tercatat" : "Kamar " + esc(g.k)) + ":</b> " + esc(g.n.join(", ")) + ".</p>").join("") +
       "<p>Sekali lagi, peserta belajar hari " + esc(h) + " harap segera naik ke " + esc(hasil.tempat) + ". Terima kasih.</p></div>" +
+      (kgCatat.length ? '<div class="sub">Tidak dipanggil karena ada kegiatan: ' + esc(kgCatat.join("; ")) + " · " + terkena.length + " WBP</div>" : "") +
       "<table><thead><tr><th>No</th><th>Nama lengkap</th><th>Kamar</th><th>Hadir</th></tr></thead><tbody>" +
       pengajar.map((w, i) => "<tr><td>P" + (i + 1) + "</td><td>" + esc(w.nm) + " <i>(pengajar)</i></td><td>" + esc(w.bl || "") + "</td><td></td></tr>").join("") +
       peserta.map((w, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(w.nm) + "</td><td>" + esc(w.bl || "") + "</td><td></td></tr>").join("") +
@@ -5221,7 +5363,7 @@ const JUDUL_ADMIN = {
   umum: ["Umum & hadiah", "Identitas aplikasi, batas pemantauan, dan aturan poin papan juara."],
   pengguna: ["Pengguna", "Akun admin dan guru. Guru laki-laki hanya menangani WBP putra."],
   akses: ["Hak akses", "Apa saja yang boleh dilihat dan dikerjakan guru dan pengunjung (tanpa login). Pengecualian untuk orang tertentu diatur di menu Pengguna."],
-  libur: ["Hari libur", "Libur untuk semua WBP, atau khusus putra / putri saja."],
+  libur: ["Libur & kegiatan", "Kegiatan rutin mingguan per blok, dan hari libur untuk semua WBP atau khusus putra / putri."],
   sistem: ["Cadangan & log", "Cadangan ke Google Drive, arsip data lama, dan catatan aktivitas."]
 };
 
@@ -5463,6 +5605,7 @@ function admLibur(box) {
     : '<div class="kosong-isi">Tidak ada.</div>';
   let lingkup = "Semua";
   box.innerHTML = '<div class="grid gap-5 max-w-3xl">' +
+    '<section class="card card-pad" id="kgKotak"></section>' +
     '<section class="card card-pad"><h2 class="h3 mb-3">Tambah libur</h2>' +
     '<div class="mb-4"><div class="lbl">Berlaku untuk</div><div class="seg" id="lbLingkup">' + Object.keys(LABEL_LINGKUP).map(k => '<button type="button" data-v="' + k + '" class="' + (k === lingkup ? "on" : "") + '" aria-pressed="' + (k === lingkup) + '">' + LABEL_LINGKUP[k] + "</button>").join("") + "</div>" +
     '<div class="bantu" id="lbBantu"></div></div>' +
@@ -5478,6 +5621,7 @@ function admLibur(box) {
       : "Hanya WBP " + (lingkup === "Putra" ? "laki-laki" : "perempuan") + " yang libur; WBP " + (lingkup === "Putra" ? "perempuan" : "laki-laki") + " tetap terjadwal belajar seperti biasa.";
   };
   bantu();
+  pasangKegiatan(el("kgKotak"));
   el("lbLingkup").onclick = (ev) => {
     const b = ev.target.closest("[data-v]");
     if (!b) return;
@@ -5550,7 +5694,7 @@ const DAFTAR_FITUR = [
   { grup: "Data pribadi WBP", pribadi: true, isi: [["data_nama_lengkap", "Nama lengkap (tidak disamarkan)"], ["data_alamat_blok", "Alamat & blok"], ["data_catatan", "Catatan pengajar"], ["data_penginput", "Nama pengisi data"]] },
   { grup: "Boleh mengerjakan", aksi: true, isi: [["act_absensi", "Isi absensi"], ["act_input_monitoring", "Isi penilaian"], ["act_edit_riwayat", "Ubah / hapus riwayat"], ["act_edit_wbp", "Tambah & ubah data WBP"], ["act_delete_wbp", "Hapus permanen data WBP"], ["act_bebas", "Catat WBP bebas / keluar"], ["act_jadwal", "Atur jadwal pengganti"]] }
 ];
-const TIDAK_UNTUK_UMUM = { data_nama_lengkap: 1 };
+const TIDAK_UNTUK_UMUM = {};
 
 function admAkses(box) {
   const P = ADM.data.perms || { guru: {}, umum: {} };
@@ -5638,7 +5782,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.3";
+const VERSI_UI = "10.4";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -6658,7 +6802,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.3";
+const VERSI = "10.4";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -6719,7 +6863,8 @@ const DEFAULT_SETTINGS = {
   bobot_lulus: "50",
   min_sesi_juara: "3",
   hero_detik: "3",               // kartu WBP berpindah otomatis tiap N detik (0 = mati)
-  dashboard_publik: "1"          // 1 = pengunjung tanpa login boleh melihat dashboard ringkas
+  dashboard_publik: "1",         // 1 = pengunjung tanpa login boleh melihat dashboard ringkas
+  kegiatan_mingguan: "[]"        // kegiatan rutin lain (JSON): [{ nama, hari: [..], blok: ["A"], jk: "" }]
 };
 
 // Hak akses (tetap, tidak lagi diatur lewat menu)
@@ -7125,7 +7270,6 @@ function permsPeran_(r) {
   FITUR.forEach(f => { hasil[f.key] = (simpan && (f.key in simpan)) ? !!simpan[f.key] : DEFAULT_PERMS[r].indexOf(f.key) !== -1; });
   if (r === "umum") {
     if (readSettings_().dashboard_publik === "0") FITUR.forEach(f => { hasil[f.key] = false; });
-    hasil.data_nama_lengkap = false;
     FITUR.forEach(f => { if (f.key.indexOf("act_") === 0) hasil[f.key] = false; });
   }
   return hasil;
@@ -7149,7 +7293,6 @@ function getPerms_(role, akses) {
   });
   if (r === "umum" && readSettings_().dashboard_publik === "0") FITUR.forEach(f => { hasil[f.key] = false; });
   if (r === "umum") {
-    hasil.data_nama_lengkap = false;
     FITUR.forEach(f => { if (f.key.indexOf("act_") === 0) hasil[f.key] = false; });   // pengunjung tanpa login tidak pernah boleh mengubah data
   }
   if (role === "guru" && akses) {
@@ -7384,7 +7527,7 @@ function muatModel_() {
   const ganti = {};
   bacaGanti_().forEach(x => { (ganti[x.tgl] = ganti[x.tgl] || {})[x.jk] = x; });
 
-  _MODEL = { at: at, hariIni: hariIni, libur: libur, liburPerTgl: liburPerTgl, ganti: ganti,
+  _MODEL = { at: at, hariIni: hariIni, libur: libur, liburPerTgl: liburPerTgl, ganti: ganti, kegiatan: bacaKegiatan_(),
     wbp: wbp, byId: byId, logs: logs, logTgl: logTgl, abs: abs, dasar: dasar };
   return _MODEL;
 }
@@ -7397,6 +7540,7 @@ function hariWbp_(M, w) { return w.hari || []; }
 // Jadwal pengganti mengubahnya: kelompok "panggil" ikut terjadwal, kelompok hari itu bisa diliburkan.
 function wbpTerjadwal_(M, w, tgl) {
   if (w.arsip) return false;
+  if (kegiatanWbp_(M.kegiatan, w, tgl)) return false;
   const hr = w.hari || [], g = M.ganti && M.ganti[tgl] && M.ganti[tgl][w.jk];
   if (g && hr.indexOf(g.panggil) !== -1) return true;
   if (hr.indexOf(namaHari_(tgl)) === -1 || liburKhusus_(M, tgl, w.jk)) return false;
@@ -8191,14 +8335,14 @@ function setujuiIzin() {
 //  lalu memanggil fungsi server lewat alamat Web App ini (POST, text/plain).
 //  Hanya fungsi di daftar ini yang boleh dipanggil; hak akses tetap diperiksa di tiap fungsi.
 // ============================================================================
-const API_PUBLIK = ["addGanti", "addLibur", "addUser", "arsipkanLama", "aturBackupOtomatis", "backupSekarang", "bulkUpdateWBP", "tambahBanyakWBP",
+const API_PUBLIK = ["addGanti", "addLibur", "addUser", "arsipkanLama", "aturBackupOtomatis", "backupSekarang", "bulkUpdateWBP", "tambahBanyakWBP", "saveKegiatan", "setJadwalBanyak",
   "changeMyPassword", "daftarAkun", "deleteGanti", "deleteLibur", "deleteLog", "deleteUser", "deleteWBP", "editLog", "getAdminData",
   "getAppData", "getCatatanWbp", "getDashboard", "getHari", "getNilaiWbp", "getPerkembanganWbp", "getRiwayat", "getVersiData", "login",
   "logout", "putuskanPendaftar", "fbMasuk", "fbAkun", "eksporData", "savePenilaian", "savePermissions", "saveSettings", "saveWBP", "setUserActive", "setUserPassword",
   "simpanAbsensi", "simpanFotoProfil", "simpanMonitoring", "tandaiKeluar", "ubahAbsen", "updateUser"];
 const API_FUNGSI = {
   addGanti: addGanti, addLibur: addLibur, addUser: addUser, arsipkanLama: arsipkanLama, aturBackupOtomatis: aturBackupOtomatis,
-  backupSekarang: backupSekarang, bulkUpdateWBP: bulkUpdateWBP, tambahBanyakWBP: tambahBanyakWBP, changeMyPassword: changeMyPassword, daftarAkun: daftarAkun,
+  backupSekarang: backupSekarang, bulkUpdateWBP: bulkUpdateWBP, tambahBanyakWBP: tambahBanyakWBP, saveKegiatan: saveKegiatan, setJadwalBanyak: setJadwalBanyak, changeMyPassword: changeMyPassword, daftarAkun: daftarAkun,
   deleteGanti: deleteGanti, deleteLibur: deleteLibur, deleteLog: deleteLog, deleteUser: deleteUser, deleteWBP: deleteWBP, editLog: editLog,
   getAdminData: getAdminData, getAppData: getAppData, getCatatanWbp: getCatatanWbp, getDashboard: getDashboard, getHari: getHari,
   getNilaiWbp: getNilaiWbp, getPerkembanganWbp: getPerkembanganWbp, getRiwayat: getRiwayat, getVersiData: getVersiData, login: login,
@@ -8458,8 +8602,87 @@ function pengaturanTampil_(st, at) {
     stagnanHari: at.stagnanHari, mandekMinggu: at.mandekMinggu, belumDinilaiMinggu: at.belumDinilaiMinggu,
     orientasi: at.orientasi, batasNaik: at.batasNaik, resmi: at.resmi,
     bobotHadir: at.bobotHadir, bobotNaik: at.bobotNaik, bobotLulus: at.bobotLulus, minSesi: at.minSesi,
-    heroDetik: int_(st.hero_detik, 3, 0, 120), dashboardPublik: st.dashboard_publik !== "0"
+    heroDetik: int_(st.hero_detik, 3, 0, 120), dashboardPublik: st.dashboard_publik !== "0",
+    kegiatan: bacaKegiatan_(st)
   };
+}
+
+// ----- Kegiatan rutin mingguan (One Day One Juz, olahraga, dll.) -----
+// Pada hari kegiatan, WBP dari blok (dan jenis kelamin) yang disebut tidak dijadwalkan belajar.
+function bacaKegiatan_(st) {
+  let a = [];
+  try { a = JSON.parse((st || readSettings_()).kegiatan_mingguan || "[]"); } catch (e) { a = []; }
+  if (!Array.isArray(a)) return [];
+  return a.map(k => ({
+    nama: bersih_(k && k.nama, 40),
+    hari: [].concat((k && k.hari) || []).filter(h => HARI.indexOf(h) !== -1),
+    blok: [].concat((k && k.blok) || []).map(b => String(b).trim().toUpperCase()).filter(b => /^[A-Z]$/.test(b)),
+    jk: (k && (k.jk === "L" || k.jk === "P")) ? k.jk : ""
+  })).filter(k => k.nama && k.hari.length);
+}
+// Huruf blok dari isian kamar/blok: "1B" -> B, "Blok A" -> A, "A3" -> A
+function blokHuruf_(s) {
+  const t = String(s || "").toUpperCase().replace(/^BLOK\s*/, "").trim();
+  let m = /^\d+\s*([A-Z])$/.exec(t);
+  if (m) return m[1];
+  m = /^([A-Z])(\s*\d+)?$/.exec(t);
+  return m ? m[1] : "";
+}
+// Kegiatan yang membuat WBP ini tidak belajar pada tanggal itu (null bila tidak ada)
+function kegiatanWbp_(daftar, w, tgl) {
+  if (!daftar || !daftar.length) return null;
+  const hr = namaHari_(tgl), b = blokHuruf_(w.blok);
+  return daftar.find(k => k.hari.indexOf(hr) !== -1 && (!k.jk || k.jk === w.jk) && (!k.blok.length || (b && k.blok.indexOf(b) !== -1))) || null;
+}
+// Atur hari belajar banyak WBP sekaligus (hasil pembagian otomatis). peta: { idWbp: ["Senin", ...] }
+function setJadwalBanyak(token, peta) {
+  const ctx = otorisasi_(token, "act_edit_wbp");
+  peta = peta || {};
+  const ids = Object.keys(peta).slice(0, 3000);
+  if (!ids.length) return gagal_("Tidak ada jadwal yang diubah.");
+  return denganKunci_(() => {
+    const t = tabel_("WBP"), c = t.c;
+    const W = petaWbp_();
+    const isi = t.v.slice(1).map(r => [r[c.Hari_Jadwal]]);
+    let ok = 0, tolak = 0;
+    ids.forEach(id => {
+      const w = W[String(id)];
+      if (!w) return;
+      if (!bolehWbp_(ctx.akses, w.jk)) { tolak++; return; }
+      const hari = parseHari_([].concat(peta[id] || []).join(","));
+      if (!hari.length) return;
+      isi[w.row - 2][0] = hari.join(", ");
+      ok++;
+    });
+    if (ok) {
+      const rg = t.sh.getRange(2, c.Hari_Jadwal + 1, isi.length, 1);
+      rg.setNumberFormat("@");
+      rg.setValues(isi);
+      naikVersi_("w");
+      catat_(ctx.s, "BAGI JADWAL OTOMATIS", ok + " WBP");
+    }
+    return { success: ok > 0, message: ok + " WBP mendapat jadwal baru." + (tolak ? " " + tolak + " di luar wewenang Anda." : "") };
+  });
+}
+
+function saveKegiatan(token, daftar) {
+  const ctx = otorisasi_(token, "admin");
+  daftar = Array.isArray(daftar) ? daftar.slice(0, 30) : [];
+  const bersih = [];
+  for (let i = 0; i < daftar.length; i++) {
+    const k = daftar[i] || {};
+    const nama = bersih_(k.nama, 40);
+    const hari = [].concat(k.hari || []).filter(h => HARI.indexOf(h) !== -1);
+    const blok = Array.from(new Set([].concat(k.blok || []).map(b => String(b).trim().toUpperCase()).filter(Boolean)));
+    if (!nama) return gagal_("Kegiatan ke-" + (i + 1) + ": isi nama kegiatan.");
+    if (!hari.length) return gagal_("Kegiatan \"" + nama + "\": pilih minimal satu hari.");
+    if (blok.some(b => !/^[A-Z]$/.test(b))) return gagal_("Kegiatan \"" + nama + "\": blok cukup diisi huruf, mis. A, B.");
+    bersih.push({ nama: nama, hari: hari, blok: blok, jk: (k.jk === "L" || k.jk === "P") ? k.jk : "" });
+  }
+  denganKunci_(() => writeSetting_("kegiatan_mingguan", JSON.stringify(bersih)));
+  naikVersi_("s");
+  catat_(ctx.s, "UBAH KEGIATAN MINGGUAN", bersih.map(k => k.nama).join(", ") || "(kosong)");
+  return { success: true, message: "Kegiatan mingguan tersimpan." };
 }
 
 function bacaLibur_() {
@@ -9858,7 +10081,7 @@ function savePermissions(token, perms) {
     simpan[r] = {};
     FITUR.forEach(f => {
       let v = !!x[f.key];
-      if (r === "umum" && (f.key.indexOf("act_") === 0 || f.key === "data_nama_lengkap")) v = false;
+      if (r === "umum" && f.key.indexOf("act_") === 0) v = false;
       simpan[r][f.key] = v;
     });
   });
