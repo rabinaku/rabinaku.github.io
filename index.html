@@ -4951,6 +4951,20 @@ function pasangKegiatan(kotak) {
   gambar();
 }
 
+// ---------- Tempat belajar per hari ----------
+function tempatHari(h) { return ((S.set && S.set.tempat) || {})[h] || "aula"; }
+function pasangTempatBelajar(kotak) {
+  const t = (S.set && S.set.tempat) || {};
+  kotak.innerHTML = '<h2 class="h3 mb-1">Tempat belajar per hari</h2><p class="bantu mb-3">Dipakai di naskah panggilan ("harap naik ke …"). Kosongkan untuk aula.</p>' +
+    '<div class="grid sm:grid-cols-2 gap-3">' + HARI.map(h => '<div class="grid grid-cols-[72px_1fr] gap-2 items-center"><b class="kecil">' + h + '</b><input class="inp inp-sm" data-tb="' + h + '" maxlength="40" placeholder="aula" value="' + esc(t[h] || "") + '"></div>').join("") + "</div>" +
+    '<div class="mt-3"><button type="button" class="btn btn-primary" id="tbSimpan"><i class="fa-solid fa-floppy-disk"></i>Simpan tempat</button></div>';
+  kotak.querySelector("#tbSimpan").onclick = async () => {
+    const o = {};
+    kotak.querySelectorAll("[data-tb]").forEach(i => { if (i.value.trim()) o[i.dataset.tb] = i.value.trim(); });
+    await aksi("saveTempatBelajar", [S.token, o], { sesudah: () => sesudahAdmin(true) });
+  };
+}
+
 // ---------- Bagi jadwal otomatis ----------
 // Membagi WBP ke hari belajar secara merata. Satu kamar tetap di hari yang sama (memudahkan panggilan lewat mic),
 // blok yang ada kegiatan pada suatu hari tidak ditempatkan di hari itu. WBP pengajar tidak diubah.
@@ -5051,7 +5065,7 @@ async function dialogNaskahPanggilan() {
   if (!hariAda.length) { await infoDialog("Belum ada jadwal", "Belum ada WBP yang punya hari belajar.", "warn"); return; }
   const isi = '<div class="grid gap-4">' +
     '<div><div class="lbl">Hari yang dicetak</div>' + chipHari("nkHari", hariAda) + "</div>" +
-    '<div class="grid sm:grid-cols-2 gap-4"><div><label class="lbl" for="nkTempat">Tempat</label><input class="inp" id="nkTempat" value="aula"></div>' +
+    '<div class="grid sm:grid-cols-2 gap-4"><div><label class="lbl" for="nkTempat">Tempat bawaan</label><input class="inp" id="nkTempat" value="aula"><div class="bantu">Hari yang punya tempat sendiri (Pengaturan → Libur & kegiatan) memakai tempat itu.</div></div>' +
     '<div><label class="lbl" for="nkBatas">Batas peserta per hari</label><input class="inp" id="nkBatas" type="number" min="1" value="' + (+(localStorage.getItem("rbk_batas") || 20)) + '"></div></div>' +
     '<div class="bantu">Setiap hari dicetak di halaman sendiri: naskah untuk dibacakan lewat mic (pengajar dulu, lalu peserta per kamar), dan di bawahnya daftar nama lengkap untuk absensi. Hari yang melebihi batas diberi tanda.</div></div>';
   const hasil = await dialog({
@@ -5068,6 +5082,7 @@ async function dialogNaskahPanggilan() {
   });
   if (!hasil) return;
   const halaman = hasil.hari.map(h => {
+    const tempat = ((S.set && S.set.tempat) || {})[h] || hasil.tempat;
     const terkena = aktif.filter(w => w.hr.indexOf(h) !== -1 && kegiatanPadaHari(w, h));
     const semua = aktif.filter(w => w.hr.indexOf(h) !== -1 && !kegiatanPadaHari(w, h));
     const kgCatat = Array.from(new Set(terkena.map(w => { const k = kegiatanPadaHari(w, h); return k.nama + " (" + teksSasaranKegiatan(k) + ")"; })));
@@ -5089,10 +5104,10 @@ async function dialogNaskahPanggilan() {
       '<div class="sub">' + esc((S.set && S.set.app_name) || "Rabinaku") + judulBlok + " · " + peserta.length + " peserta" + (pengajar.length ? ", " + pengajar.length + " pengajar" : "") +
       (lebih ? ' <b class="lebih">melebihi batas ' + hasil.batas + "</b>" : "") + "</div>" +
       '<div class="naskah">' +
-      "<p>Panggilan pembinaan kepribadian. Peserta belajar hari " + esc(h) + ", harap naik ke " + esc(hasil.tempat) + " sekarang.</p>" +
-      (pengajar.length ? "<p><b>Pengajar:</b> " + esc(pengajar.map(w => namaPanggil(w.nm)).join(", ")) + ", harap naik ke " + esc(hasil.tempat) + ".</p>" : "") +
+      "<p>Panggilan pembinaan kepribadian. Peserta belajar hari " + esc(h) + ", harap naik ke " + esc(tempat) + " sekarang.</p>" +
+      (pengajar.length ? "<p><b>Pengajar:</b> " + esc(pengajar.map(w => namaPanggil(w.nm)).join(", ")) + ", harap naik ke " + esc(tempat) + ".</p>" : "") +
       perKamar.map(g => "<p><b>" + (g.k === "tanpa kamar" ? "Kamar belum tercatat" : "Kamar " + esc(g.k)) + ":</b> " + esc(g.n.join(", ")) + ".</p>").join("") +
-      "<p>Sekali lagi, peserta belajar hari " + esc(h) + " harap segera naik ke " + esc(hasil.tempat) + ". Terima kasih.</p></div>" +
+      "<p>Sekali lagi, peserta belajar hari " + esc(h) + " harap segera naik ke " + esc(tempat) + ". Terima kasih.</p></div>" +
       (kgCatat.length ? '<div class="sub">Tidak dipanggil karena ada kegiatan: ' + esc(kgCatat.join("; ")) + " · " + terkena.length + " WBP</div>" : "") +
       "<table><thead><tr><th>No</th><th>Nama lengkap</th><th>Kamar</th><th>Hadir</th></tr></thead><tbody>" +
       pengajar.map((w, i) => "<tr><td>P" + (i + 1) + "</td><td>" + esc(w.nm) + " <i>(pengajar)</i></td><td>" + esc(w.bl || "") + "</td><td></td></tr>").join("") +
@@ -5607,6 +5622,7 @@ function admLibur(box) {
   let lingkup = "Semua";
   box.innerHTML = '<div class="grid gap-5 max-w-3xl">' +
     '<section class="card card-pad" id="kgKotak"></section>' +
+    '<section class="card card-pad" id="tbKotak"></section>' +
     '<section class="card card-pad"><h2 class="h3 mb-3">Tambah libur</h2>' +
     '<div class="mb-4"><div class="lbl">Berlaku untuk</div><div class="seg" id="lbLingkup">' + Object.keys(LABEL_LINGKUP).map(k => '<button type="button" data-v="' + k + '" class="' + (k === lingkup ? "on" : "") + '" aria-pressed="' + (k === lingkup) + '">' + LABEL_LINGKUP[k] + "</button>").join("") + "</div>" +
     '<div class="bantu" id="lbBantu"></div></div>' +
@@ -5623,6 +5639,7 @@ function admLibur(box) {
   };
   bantu();
   pasangKegiatan(el("kgKotak"));
+  pasangTempatBelajar(el("tbKotak"));
   el("lbLingkup").onclick = (ev) => {
     const b = ev.target.closest("[data-v]");
     if (!b) return;
@@ -5783,7 +5800,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.6";
+const VERSI_UI = "10.7";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -6803,7 +6820,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.6";
+const VERSI = "10.7";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -6865,7 +6882,8 @@ const DEFAULT_SETTINGS = {
   min_sesi_juara: "3",
   hero_detik: "3",               // kartu WBP berpindah otomatis tiap N detik (0 = mati)
   dashboard_publik: "1",         // 1 = pengunjung tanpa login boleh melihat dashboard ringkas
-  kegiatan_mingguan: "[]"        // kegiatan rutin lain (JSON): [{ nama, hari: [..], blok: ["A"], jk: "" }]
+  kegiatan_mingguan: "[]",       // kegiatan rutin lain (JSON): [{ nama, hari: [..], blok: ["A"], jk: "" }]
+  tempat_belajar: "{}"           // tempat belajar per hari (JSON): { "Selasa": "masjid" }; kosong = aula
 };
 
 // Hak akses (tetap, tidak lagi diatur lewat menu)
@@ -8337,14 +8355,14 @@ function setujuiIzin() {
 //  lalu memanggil fungsi server lewat alamat Web App ini (POST, text/plain).
 //  Hanya fungsi di daftar ini yang boleh dipanggil; hak akses tetap diperiksa di tiap fungsi.
 // ============================================================================
-const API_PUBLIK = ["addGanti", "addLibur", "addUser", "arsipkanLama", "aturBackupOtomatis", "backupSekarang", "bulkUpdateWBP", "tambahBanyakWBP", "saveKegiatan", "setJadwalBanyak",
+const API_PUBLIK = ["addGanti", "addLibur", "addUser", "arsipkanLama", "aturBackupOtomatis", "backupSekarang", "bulkUpdateWBP", "tambahBanyakWBP", "saveKegiatan", "setJadwalBanyak", "saveTempatBelajar",
   "changeMyPassword", "daftarAkun", "deleteGanti", "deleteLibur", "deleteLog", "deleteUser", "deleteWBP", "editLog", "getAdminData",
   "getAppData", "getCatatanWbp", "getDashboard", "getHari", "getNilaiWbp", "getPerkembanganWbp", "getRiwayat", "getVersiData", "login",
   "logout", "putuskanPendaftar", "fbMasuk", "fbAkun", "eksporData", "savePenilaian", "savePermissions", "saveSettings", "saveWBP", "setUserActive", "setUserPassword",
   "simpanAbsensi", "simpanFotoProfil", "simpanMonitoring", "tandaiKeluar", "ubahAbsen", "updateUser"];
 const API_FUNGSI = {
   addGanti: addGanti, addLibur: addLibur, addUser: addUser, arsipkanLama: arsipkanLama, aturBackupOtomatis: aturBackupOtomatis,
-  backupSekarang: backupSekarang, bulkUpdateWBP: bulkUpdateWBP, tambahBanyakWBP: tambahBanyakWBP, saveKegiatan: saveKegiatan, setJadwalBanyak: setJadwalBanyak, changeMyPassword: changeMyPassword, daftarAkun: daftarAkun,
+  backupSekarang: backupSekarang, bulkUpdateWBP: bulkUpdateWBP, tambahBanyakWBP: tambahBanyakWBP, saveKegiatan: saveKegiatan, setJadwalBanyak: setJadwalBanyak, saveTempatBelajar: saveTempatBelajar, changeMyPassword: changeMyPassword, daftarAkun: daftarAkun,
   deleteGanti: deleteGanti, deleteLibur: deleteLibur, deleteLog: deleteLog, deleteUser: deleteUser, deleteWBP: deleteWBP, editLog: editLog,
   getAdminData: getAdminData, getAppData: getAppData, getCatatanWbp: getCatatanWbp, getDashboard: getDashboard, getHari: getHari,
   getNilaiWbp: getNilaiWbp, getPerkembanganWbp: getPerkembanganWbp, getRiwayat: getRiwayat, getVersiData: getVersiData, login: login,
@@ -8605,8 +8623,25 @@ function pengaturanTampil_(st, at) {
     orientasi: at.orientasi, batasNaik: at.batasNaik, resmi: at.resmi,
     bobotHadir: at.bobotHadir, bobotNaik: at.bobotNaik, bobotLulus: at.bobotLulus, minSesi: at.minSesi,
     heroDetik: int_(st.hero_detik, 3, 0, 120), dashboardPublik: st.dashboard_publik !== "0",
-    kegiatan: bacaKegiatan_(st)
+    kegiatan: bacaKegiatan_(st),
+    tempat: bacaTempat_(st)
   };
+}
+function bacaTempat_(st) {
+  let o = {};
+  try { o = JSON.parse((st || readSettings_()).tempat_belajar || "{}"); } catch (e) { o = {}; }
+  const out = {};
+  HARI.forEach(h => { const v = bersih_(o && o[h], 40); if (v) out[h] = v; });
+  return out;
+}
+function saveTempatBelajar(token, o) {
+  const ctx = otorisasi_(token, "admin");
+  const out = {};
+  HARI.forEach(h => { const v = bersih_(o && o[h], 40); if (v) out[h] = v; });
+  denganKunci_(() => writeSetting_("tempat_belajar", JSON.stringify(out)));
+  naikVersi_("s");
+  catat_(ctx.s, "UBAH TEMPAT BELAJAR", Object.keys(out).map(h => h + ": " + out[h]).join(", ") || "(semua aula)");
+  return { success: true, message: "Tempat belajar tersimpan." };
 }
 
 // ----- Kegiatan rutin mingguan (One Day One Juz, olahraga, dll.) -----
