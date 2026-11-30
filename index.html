@@ -4905,7 +4905,7 @@ function blokHuruf(s) {
   m = /^([A-Z])(\s*\d+)?$/.exec(t);
   return m ? m[1] : "";
 }
-function daftarKegiatan() { return (S.settings && S.settings.kegiatan) || []; }
+function daftarKegiatan() { return (S.set && S.set.kegiatan) || []; }
 function kegiatanPadaHari(w, hr) {
   const b = blokHuruf(w && w.bl);
   return daftarKegiatan().find(k => (k.hari || []).indexOf(hr) !== -1 && (!k.jk || k.jk === w.jk) && (!(k.blok || []).length || (b && k.blok.indexOf(b) !== -1))) || null;
@@ -5086,7 +5086,7 @@ async function dialogNaskahPanggilan() {
     const judulBlok = blokList.length ? " · Blok " + blokList.join(" dan ") : "";
     return '<section class="hal">' +
       "<h1>Naskah Panggilan · " + esc(h) + "</h1>" +
-      '<div class="sub">' + esc((S.settings && S.settings.app_name) || "Rabinaku") + judulBlok + " · " + peserta.length + " peserta" + (pengajar.length ? ", " + pengajar.length + " pengajar" : "") +
+      '<div class="sub">' + esc((S.set && S.set.app_name) || "Rabinaku") + judulBlok + " · " + peserta.length + " peserta" + (pengajar.length ? ", " + pengajar.length + " pengajar" : "") +
       (lebih ? ' <b class="lebih">melebihi batas ' + hasil.batas + "</b>" : "") + "</div>" +
       '<div class="naskah">' +
       "<p>Panggilan pembinaan kepribadian. Peserta belajar hari " + esc(h) + ", harap naik ke " + esc(hasil.tempat) + " sekarang.</p>" +
@@ -5782,7 +5782,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.4";
+const VERSI_UI = "10.5";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -6802,7 +6802,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.4";
+const VERSI = "10.5";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
