@@ -26,6 +26,21 @@
   <link rel="preconnect" href="https://script.google.com">
   <style>html, body { margin: 0; background: #0b1220; } @media (prefers-color-scheme: light) { html, body { background: #f3f5f8; } }</style>
   <script>
+  // Jadwal Magang numpang di rabinaku.github.io. Aplikasi Rabinaku (monitoring) yang terpasang
+  // di HP ikut membuka link /magang/ di jendelanya sendiri. Agar Rabinaku tidak "nyangkut" di
+  // Jadwal Magang: bila halaman ini terbuka dalam mode aplikasi (bukan dari aplikasi Jadwal
+  // Magang sendiri, yang dibuka dengan ?app=1), jendela dikembalikan ke halaman monitoring
+  // begitu pengguna meninggalkannya.
+  (function () {
+    try {
+      var app = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+      if (/[?&]app=1/.test(location.search)) sessionStorage.setItem('jk.app', '1');
+      if (!app || sessionStorage.getItem('jk.app') === '1') return;
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') location.replace('../');
+      });
+    } catch (e) {}
+  })();
   // =====================================================
   // JADWAL MAGANG — VERSI GITHUB PAGES
   //   Server: Google Apps Script (Code.gs). Panggilan google.script.run diteruskan
