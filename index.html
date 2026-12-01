@@ -1616,7 +1616,20 @@
       body > *:not(#areaCetak) { display: none !important; }
       #areaCetak { display: block !important; font-family: Arial, sans-serif; font-size: 11.5px; color: #000; }
     }
-        .tanda-pengajar { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.02em; padding:1px 6px; margin-left:4px; border-radius:999px; background: var(--ok-bg); color: var(--ok); vertical-align: middle; }
+        .tbl-bulanan { border-collapse: separate; border-spacing: 0; font-size: 13px; }
+      .tbl-bulanan th, .tbl-bulanan td { padding: 4px 5px; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); text-align: center; white-space: nowrap; }
+      .tbl-bulanan th { position: sticky; top: 0; background: var(--panel, #0f1830); z-index: 1; font-weight: 700; }
+      .tbl-bulanan td.nm-sel, .tbl-bulanan th:first-child { text-align: left; position: sticky; left: 0; background: var(--panel, #0f1830); z-index: 2; }
+      .tbl-bulanan .inp-sm { min-width: 118px; }
+      .sel-abs { width: 34px; height: 32px; border-radius: 8px; font-weight: 800; border: 1px solid rgba(255,255,255,.12); background: transparent; color: inherit; cursor: pointer; }
+      .sel-abs.k-x { color: rgba(255,255,255,.3); }
+      .sel-abs.k-H { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+      .sel-abs.k-I { background: rgba(59,130,246,.18); color: #93c5fd; border-color: transparent; }
+      .sel-abs.k-S { background: rgba(245,158,11,.18); color: #fcd34d; border-color: transparent; }
+      .sel-abs.k-A { background: rgba(239,68,68,.18); color: #fca5a5; border-color: transparent; }
+      .sel-abs:disabled { opacity: .3; cursor: not-allowed; }
+      .btn-tautan { background: none; border: 0; padding: 0; color: var(--accent, #6ea8ff); font-size: 11px; cursor: pointer; text-decoration: underline; }
+      .tanda-pengajar { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.02em; padding:1px 6px; margin-left:4px; border-radius:999px; background: var(--ok-bg); color: var(--ok); vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -2205,7 +2218,7 @@ function labelHalaman(view, sub) {
 // Angka kecil di menu: berapa WBP terjadwal hari ini yang belum diabsen / belum dinilai
 function badgeMenu(id) {
   const d = S.hariData[S.hariIni];
-  if (!d || !S.sesi || liburPada(S.hariIni)) return 0;      // hari libur: tidak ada tugas
+  if (!d || !S.sesi || liburPada(S.hariIni) || modeBulanan()) return 0;      // hari libur / mode bulanan: tidak ada pengingat harian
   const jadwal = (S.wbps || []).filter(w => terjadwal(w, S.hariIni));
   if (id === "absensi" && bisa("act_absensi")) return jadwal.filter(w => !d.abs[w.id]).length;
   if (id === "monitoring" && bisa("act_input_monitoring")) return jadwal.filter(w => !d.nil[w.id] && !(d.abs[w.id] && d.abs[w.id][0] !== "Hadir")).length;
@@ -3987,13 +4000,14 @@ RENDER_VIEW.absensi = function (sub, latar) {
   const isi = bisa("act_absensi"), riw = bisa("view_absensi");
   if (latar && (el("absDaftar") || el("riw-absenTabel"))) { if (el("absDaftar")) gambarAbsensi(); return; }
   el("v-absensi").innerHTML =
-    kepalaHal("Absensi", isi ? "Ketuk <b>H</b> hadir, <b>I</b> izin, <b>S</b> sakit, <b>A</b> alpa. Tersimpan otomatis." : "Riwayat kehadiran semua WBP.", isi ? '<div id="absTgl" class="flex flex-wrap items-center gap-2"></div>' : "") +
+    kepalaHal("Absensi", isi ? (modeBulanan() ? "Disalin dari buku absen <b>sebulan sekali</b> lewat <b>Input bulanan</b>. Bisa juga diisi per tanggal di bawah." : "Ketuk <b>H</b> hadir, <b>I</b> izin, <b>S</b> sakit, <b>A</b> alpa. Tersimpan otomatis.") : "Riwayat kehadiran semua WBP.",
+      isi ? '<div class="flex flex-wrap items-center gap-2"><button type="button" class="btn' + (modeBulanan() ? " btn-primary" : "") + '" id="absBulanan"><i class="fa-solid fa-table-cells"></i>Input bulanan</button><div id="absTgl" class="flex flex-wrap items-center gap-2"></div></div>' : "") +
     (isi ? '<div id="bag-isi"></div>' : "") +
     (riw ? '<section id="bag-riwayat" class="mt-8" style="scroll-margin-top:calc(var(--atas) + 12px)">' +
       '<div class="mb-3"><h2 class="h2"><i class="fa-solid fa-clock-rotate-left t-accent mr-2"></i>Riwayat absensi</h2>' +
       '<p class="mini muted mt-1">Semua catatan kehadiran' + (bisa("act_edit_riwayat") ? ", bisa diubah atau dihapus bila salah" : "") + ". Unduh Excel untuk rekap.</p></div>" +
       '<div id="riwAbsWadah"></div></section>' : "");
-  if (isi) { renderIsiAbsensi(); cekHariSegar(S.tgl || S.hariIni); }
+  if (isi) { el("absBulanan").onclick = () => dialogInputBulanan(); renderIsiAbsensi(); cekHariSegar(S.tgl || S.hariIni); }
   if (riw) { RIW.absen.limit = 20; renderRiwayat(el("riwAbsWadah"), "absen"); }
 };
 
@@ -4951,6 +4965,170 @@ function pasangKegiatan(kotak) {
   gambar();
 }
 
+// ---------- Input bulanan: disalin dari buku absen sebulan sekali ----------
+const KODE_ABSEN = { "": "", H: "Hadir", I: "Izin", S: "Sakit", A: "Alpa" };
+const URUT_KODE = ["", "H", "I", "S", "A"];
+function modeBulanan() { return !!(S.set && S.set.modeInput === "bulanan"); }
+function tglTambah(t, n) { const d = new Date(t + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+// Tanggal-tanggal pada hari tertentu dalam satu bulan (yyyy-mm), tidak melewati hari ini
+function tanggalHariBulan(bln, hari) {
+  const out = [];
+  let t = bln + "-01";
+  while (t.slice(0, 7) === bln) {
+    if (namaHari(t) === hari && t <= S.hariIni) out.push(t);
+    t = tglTambah(t, 1);
+  }
+  return out;
+}
+function bulanBawaan() {
+  // awal bulan (tanggal 1–10): biasanya yang diinput bulan lalu
+  const t = S.hariIni;
+  if (+t.slice(8, 10) <= 10) { const d = new Date(t.slice(0, 7) + "-01T12:00:00"); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); }
+  return t.slice(0, 7);
+}
+function hariBerjadwal() {
+  return HARI.filter(h => (S.wbps || []).some(w => !w.ar && (w.hr || []).indexOf(h) !== -1 && !kegiatanPadaHari(w, h)));
+}
+function judulBulan(bln) { return BULAN[+bln.slice(5, 7) - 1] + " " + bln.slice(0, 4); }
+function pesertaHari(hari, tgls, dataTgl) {
+  const ada = {};
+  tgls.forEach(t => { const d = dataTgl[t]; if (d && d.abs) Object.keys(d.abs).forEach(id => { ada[id] = 1; }); });
+  return (S.wbps || []).filter(w => !w.ar && (((w.hr || []).indexOf(hari) !== -1 && !kegiatanPadaHari(w, hari)) || ada[w.id]))
+    .map(w => Object.assign({ k: kunciKamar(w.bl) }, w))
+    .sort((a, b) => (b.pj || 0) - (a.pj || 0) || (!a.k.blok - !b.k.blok) || a.k.blok.localeCompare(b.k.blok) || a.k.no - b.k.no || a.nm.localeCompare(b.nm));
+}
+// Halaman buku: daftar nama per hari dengan kolom tanggal, dicetak sebulan sekali
+function cetakHalamanBuku(bln, hariList) {
+  const halaman = hariList.map(hari => {
+    const semua = [];
+    let t = bln + "-01";
+    while (t.slice(0, 7) === bln) { if (namaHari(t) === hari) semua.push(t); t = tglTambah(t, 1); }
+    const orang = pesertaHari(hari, [], {});
+    const kol = semua.map(x => "<th>" + (+x.slice(8, 10)) + (liburPada(x) ? "<br><small>libur</small>" : "") + "</th>").join("");
+    return '<section class="hal"><h1>Absensi Pembinaan · ' + esc(hari) + " · " + esc(judulBulan(bln)) + "</h1>" +
+      '<div class="sub">' + esc((S.set && S.set.app_name) || "Rabinaku") + " · Tempat: " + esc(tempatHari(hari)) + " · Isi: H hadir, I izin, S sakit, A alpa</div>" +
+      "<table><thead><tr><th>No</th><th>Nama</th><th>Kamar</th>" + kol + '<th class="lebar">Kemajuan / level (akhir bulan)</th></tr></thead><tbody>' +
+      orang.map((w, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(w.nm) + (w.pj ? " <i>(pengajar)</i>" : "") + "</td><td>" + esc(w.bl || "") + "</td>" + semua.map(() => "<td></td>").join("") + '<td class="lebar"></td></tr>').join("") +
+      Array.from({ length: 3 }, () => "<tr><td></td><td></td><td></td>" + semua.map(() => "<td></td>").join("") + '<td class="lebar"></td></tr>').join("") +
+      '</tbody></table><div class="ttd">Pengajar yang hadir &amp; paraf per pertemuan:</div>' +
+      '<table class="paraf"><tr>' + semua.map(x => "<td><b>" + (+x.slice(8, 10)) + "</b><br><br><br></td>").join("") + "</tr></table></section>";
+  }).join("");
+  const html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Halaman Buku Absensi</title><style>' +
+    "body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0}.hal{padding:10mm 10mm;page-break-after:always}.hal:last-child{page-break-after:auto}" +
+    "h1{font-size:16pt;margin:0 0 2px}.sub{font-size:9.5pt;color:#333;margin-bottom:8px}" +
+    "table{width:100%;border-collapse:collapse;font-size:10pt}th,td{border:1px solid #444;padding:4px 5px;text-align:left;height:17px}th{background:#eee;text-align:center}" +
+    "td:first-child{width:24px;text-align:center}td.lebar,th.lebar{width:30%}.ttd{font-size:10pt;margin:10px 0 4px}table.paraf td{text-align:center;vertical-align:top;height:46px}" +
+    "@page{size:A4 landscape;margin:0}</style></head><body>" + halaman + "<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>";
+  const j = window.open("", "_blank");
+  if (!j) { infoDialog("Jendela diblokir", "Izinkan pop-up untuk situs ini, lalu coba lagi.", "warn"); return; }
+  j.document.open(); j.document.write(html); j.document.close();
+}
+async function dialogInputBulanan(bln, hari) {
+  const hariAda = hariBerjadwal();
+  if (!hariAda.length) { await infoDialog("Belum ada jadwal", "Belum ada WBP yang punya hari belajar.", "warn"); return; }
+  bln = bln || bulanBawaan();
+  hari = hariAda.indexOf(hari) !== -1 ? hari : hariAda[0];
+  const tgls = tanggalHariBulan(bln, hari);
+  const dataTgl = {};
+  for (const t of tgls) { try { dataTgl[t] = S.hariData[t] || await muatHari(t); } catch (e) { dataTgl[t] = { abs: {} }; } }
+  const orang = pesertaHari(hari, tgls, dataTgl);
+  const isiSel = {};      // id|tgl -> kode
+  const level = {};       // id -> [level per materi]
+  orang.forEach(w => {
+    tgls.forEach(t => { const a = dataTgl[t] && dataTgl[t].abs && dataTgl[t].abs[w.id]; isiSel[w.id + "|" + t] = a ? (HURUF_ABSEN[a[0]] || "") : ""; });
+    level[w.id] = PROGRAM.map((p, i) => (w.sk && w.sk[i]) || (w.aw && w.aw[i]) || levelPertama(p));
+  });
+  const awalLevel = JSON.parse(JSON.stringify(level));
+  const bisaNilai = bisa("act_input_monitoring");
+  const pilihBulan = (() => { const out = []; const d = new Date(S.hariIni.slice(0, 7) + "-01T12:00:00"); for (let i = 0; i < 6; i++) { out.push(d.toISOString().slice(0, 7)); d.setMonth(d.getMonth() - 1); } return out; })();
+  const kepala = '<div class="flex flex-wrap gap-3 items-end mb-3">' +
+    '<div><label class="lbl" for="ibBln">Bulan</label><select class="inp" id="ibBln">' + pilihBulan.map(b => '<option value="' + b + '"' + (b === bln ? " selected" : "") + ">" + judulBulan(b) + "</option>").join("") + "</select></div>" +
+    '<div><label class="lbl" for="ibHari">Hari</label><select class="inp" id="ibHari">' + hariAda.map(h => '<option' + (h === hari ? " selected" : "") + ">" + h + "</option>").join("") + "</select></div>" +
+    '<button type="button" class="btn" id="ibCetak"><i class="fa-solid fa-print"></i>Cetak halaman buku</button></div>' +
+    '<div class="bantu mb-2">Salin dari buku: ketuk kotak untuk berganti <b>H</b> hadir → <b>I</b> izin → <b>S</b> sakit → <b>A</b> alpa → kosong. ' + (bisaNilai ? "Di kanan, pilih level terakhir bila ada yang naik. " : "") + "Tempat: " + esc(tempatHari(hari)) + ".</div>";
+  const tabel = () => {
+    if (!tgls.length) return '<div class="kosong-isi">Belum ada hari ' + esc(hari) + " yang sudah lewat di " + esc(judulBulan(bln)) + ".</div>";
+    return '<div style="overflow:auto;max-height:58vh"><table class="tbl-bulanan"><thead><tr><th>Nama</th>' +
+      tgls.map(t => '<th title="' + esc(tglPanjang(t)) + '">' + (+t.slice(8, 10)) + (liburPada(t) ? '<div class="mini t-warn">libur</div>' : "") + '<div class="mini"><button type="button" class="btn-tautan" data-ib-semua="' + t + '">semua H</button></div></th>').join("") +
+      (bisaNilai ? PROGRAM.map(p => "<th>" + esc(p) + "</th>").join("") : "") + "</tr></thead><tbody>" +
+      orang.map(w => '<tr><td class="nm-sel"><div class="nm truncate" style="max-width:190px">' + esc(w.nm) + tandaPengajar(w) + '</div><div class="mini muted">' + esc(w.bl || "") + "</div></td>" +
+        tgls.map(t => { const k = isiSel[w.id + "|" + t]; return '<td><button type="button" class="sel-abs k-' + (k || "x") + '" data-ib="' + w.id + "|" + t + '"' + (liburPada(t) ? " disabled" : "") + ">" + (k || "·") + "</button></td>"; }).join("") +
+        (bisaNilai ? PROGRAM.map((p, i) => '<td><select class="inp inp-sm" data-ib-lv="' + w.id + "|" + i + '">' + opsiLevel(p, level[w.id][i]) + "</select></td>").join("") : "") + "</tr>").join("") +
+      "</tbody></table></div>";
+  };
+  const hasil = await dialog({
+    judul: "Input bulanan · " + hari + " · " + judulBulan(bln), lebar: 1100,
+    isi: kepala + '<div id="ibTabel">' + tabel() + "</div>",
+    tombol: [{ teks: "Tutup", nilai: null }, { teks: '<i class="fa-solid fa-floppy-disk"></i>Simpan ' + hari, nilai: "simpan", kelas: "btn-primary", utama: true }],
+    saatBuka: (root) => {
+      const ganti = (b, h) => { root._tutup(null); setTimeout(() => dialogInputBulanan(b, h), 0); };
+      root.querySelector("#ibBln").onchange = (ev) => ganti(ev.target.value, hari);
+      root.querySelector("#ibHari").onchange = (ev) => ganti(bln, ev.target.value);
+      root.querySelector("#ibCetak").onclick = () => cetakHalamanBuku(bln, hariAda);
+      const wadah = root.querySelector("#ibTabel");
+      wadah.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-ib]");
+        if (b) {
+          const k = isiSel[b.dataset.ib] || "";
+          const nk = URUT_KODE[(URUT_KODE.indexOf(k) + 1) % URUT_KODE.length];
+          isiSel[b.dataset.ib] = nk;
+          b.textContent = nk || "·"; b.className = "sel-abs k-" + (nk || "x");
+          return;
+        }
+        const s = ev.target.closest("[data-ib-semua]");
+        if (s) {
+          const t = s.dataset.ibSemua;
+          orang.forEach(w => { if (!isiSel[w.id + "|" + t]) isiSel[w.id + "|" + t] = "H"; });
+          wadah.querySelectorAll('[data-ib$="|' + t + '"]').forEach(x => { const k = isiSel[x.dataset.ib]; x.textContent = k || "·"; x.className = "sel-abs k-" + (k || "x"); });
+        }
+      });
+      wadah.addEventListener("change", (ev) => {
+        const s = ev.target.closest("[data-ib-lv]");
+        if (s) { const [id, i] = s.dataset.ibLv.split("|"); level[id][+i] = s.value; }
+      });
+    },
+    ambil: async (root) => {
+      if (!tgls.length) throw new Error("Tidak ada tanggal untuk disimpan.");
+      const absen = {};
+      tgls.forEach(t => {
+        if (liburPada(t)) return;
+        const items = orang.map(w => { const k = isiSel[w.id + "|" + t]; const lama = dataTgl[t] && dataTgl[t].abs && dataTgl[t].abs[w.id]; return { id: w.id, s: KODE_ABSEN[k || ""], k: lama ? (lama[1] || "") : "" }; })
+          .filter(x => x.s || (dataTgl[t] && dataTgl[t].abs && dataTgl[t].abs[x.id]));
+        if (items.length) absen[t] = items;
+      });
+      let nilai = null;
+      if (bisaNilai) {
+        const tglNilai = tgls.filter(t => !liburPada(t)).slice(-1)[0];
+        const items = [];
+        orang.forEach(w => {
+          const n = {};
+          PROGRAM.forEach((p, i) => { if (level[w.id][i] !== awalLevel[w.id][i]) n[p] = level[w.id][i]; });
+          if (Object.keys(n).length) items.push({ id: w.id, n: n, c: "" });
+        });
+        if (items.length && tglNilai) nilai = { tanggal: tglNilai, items: items };
+      }
+      if (!Object.keys(absen).length && !nilai) throw new Error("Belum ada yang diisi.");
+      return await simpanDariDialog(root, "simpanBulanan", [S.token, { absen: absen, nilai: nilai }]);
+    }
+  });
+  if (!hasil) return;
+  toast(hasil.message || "Tersimpan.", "ok");
+  tgls.forEach(t => { delete S.hariData[t]; });
+  S.tulisTerakhir = Date.now();
+  await muatData({ latar: true });
+  const lanjut = hariAda[hariAda.indexOf(hari) + 1];
+  if (lanjut) dialogInputBulanan(bln, lanjut);
+}
+function pasangModeInput(kotak) {
+  const m = modeBulanan() ? "bulanan" : "harian";
+  kotak.innerHTML = '<h2 class="h3 mb-1">Cara pengisian</h2><p class="bantu mb-3">Bulanan: pengajar mencatat di buku, lalu disalin ke aplikasi sebulan sekali lewat <b>Absensi → Input bulanan</b>. Pengingat "belum diisi hari ini" tidak ditampilkan.</p>' +
+    '<div class="flex gap-2 flex-wrap">' + [["harian", "Setiap hari"], ["bulanan", "Sebulan sekali (dari buku)"]].map(o => '<button type="button" class="btn' + (o[0] === m ? " btn-primary" : "") + '" data-mode="' + o[0] + '">' + o[1] + "</button>").join("") + "</div>";
+  kotak.querySelectorAll("[data-mode]").forEach(b => b.onclick = async () => {
+    if (b.dataset.mode === m) return;
+    await aksi("saveModeInput", [S.token, b.dataset.mode], { sesudah: () => sesudahAdmin(true) });
+  });
+}
+
 // ---------- Tempat belajar per hari ----------
 function tempatHari(h) { return ((S.set && S.set.tempat) || {})[h] || "aula"; }
 function pasangTempatBelajar(kotak) {
@@ -5623,6 +5801,7 @@ function admLibur(box) {
   box.innerHTML = '<div class="grid gap-5 max-w-3xl">' +
     '<section class="card card-pad" id="kgKotak"></section>' +
     '<section class="card card-pad" id="tbKotak"></section>' +
+    '<section class="card card-pad" id="miKotak"></section>' +
     '<section class="card card-pad"><h2 class="h3 mb-3">Tambah libur</h2>' +
     '<div class="mb-4"><div class="lbl">Berlaku untuk</div><div class="seg" id="lbLingkup">' + Object.keys(LABEL_LINGKUP).map(k => '<button type="button" data-v="' + k + '" class="' + (k === lingkup ? "on" : "") + '" aria-pressed="' + (k === lingkup) + '">' + LABEL_LINGKUP[k] + "</button>").join("") + "</div>" +
     '<div class="bantu" id="lbBantu"></div></div>' +
@@ -5640,6 +5819,7 @@ function admLibur(box) {
   bantu();
   pasangKegiatan(el("kgKotak"));
   pasangTempatBelajar(el("tbKotak"));
+  pasangModeInput(el("miKotak"));
   el("lbLingkup").onclick = (ev) => {
     const b = ev.target.closest("[data-v]");
     if (!b) return;
@@ -5800,7 +5980,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.7";
+const VERSI_UI = "10.8";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -6820,7 +7000,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.7";
+const VERSI = "10.8";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -6883,7 +7063,8 @@ const DEFAULT_SETTINGS = {
   hero_detik: "3",               // kartu WBP berpindah otomatis tiap N detik (0 = mati)
   dashboard_publik: "1",         // 1 = pengunjung tanpa login boleh melihat dashboard ringkas
   kegiatan_mingguan: "[]",       // kegiatan rutin lain (JSON): [{ nama, hari: [..], blok: ["A"], jk: "" }]
-  tempat_belajar: "{}"           // tempat belajar per hari (JSON): { "Selasa": "masjid" }; kosong = aula
+  tempat_belajar: "{}",          // tempat belajar per hari (JSON): { "Selasa": "masjid" }; kosong = aula
+  mode_input: "harian"           // harian = isi tiap hari; bulanan = disalin dari buku sebulan sekali
 };
 
 // Hak akses (tetap, tidak lagi diatur lewat menu)
@@ -8355,14 +8536,14 @@ function setujuiIzin() {
 //  lalu memanggil fungsi server lewat alamat Web App ini (POST, text/plain).
 //  Hanya fungsi di daftar ini yang boleh dipanggil; hak akses tetap diperiksa di tiap fungsi.
 // ============================================================================
-const API_PUBLIK = ["addGanti", "addLibur", "addUser", "arsipkanLama", "aturBackupOtomatis", "backupSekarang", "bulkUpdateWBP", "tambahBanyakWBP", "saveKegiatan", "setJadwalBanyak", "saveTempatBelajar",
+const API_PUBLIK = ["addGanti", "addLibur", "addUser", "arsipkanLama", "aturBackupOtomatis", "backupSekarang", "bulkUpdateWBP", "tambahBanyakWBP", "saveKegiatan", "setJadwalBanyak", "saveTempatBelajar", "saveModeInput", "simpanBulanan",
   "changeMyPassword", "daftarAkun", "deleteGanti", "deleteLibur", "deleteLog", "deleteUser", "deleteWBP", "editLog", "getAdminData",
   "getAppData", "getCatatanWbp", "getDashboard", "getHari", "getNilaiWbp", "getPerkembanganWbp", "getRiwayat", "getVersiData", "login",
   "logout", "putuskanPendaftar", "fbMasuk", "fbAkun", "eksporData", "savePenilaian", "savePermissions", "saveSettings", "saveWBP", "setUserActive", "setUserPassword",
   "simpanAbsensi", "simpanFotoProfil", "simpanMonitoring", "tandaiKeluar", "ubahAbsen", "updateUser"];
 const API_FUNGSI = {
   addGanti: addGanti, addLibur: addLibur, addUser: addUser, arsipkanLama: arsipkanLama, aturBackupOtomatis: aturBackupOtomatis,
-  backupSekarang: backupSekarang, bulkUpdateWBP: bulkUpdateWBP, tambahBanyakWBP: tambahBanyakWBP, saveKegiatan: saveKegiatan, setJadwalBanyak: setJadwalBanyak, saveTempatBelajar: saveTempatBelajar, changeMyPassword: changeMyPassword, daftarAkun: daftarAkun,
+  backupSekarang: backupSekarang, bulkUpdateWBP: bulkUpdateWBP, tambahBanyakWBP: tambahBanyakWBP, saveKegiatan: saveKegiatan, setJadwalBanyak: setJadwalBanyak, saveTempatBelajar: saveTempatBelajar, saveModeInput: saveModeInput, simpanBulanan: simpanBulanan, changeMyPassword: changeMyPassword, daftarAkun: daftarAkun,
   deleteGanti: deleteGanti, deleteLibur: deleteLibur, deleteLog: deleteLog, deleteUser: deleteUser, deleteWBP: deleteWBP, editLog: editLog,
   getAdminData: getAdminData, getAppData: getAppData, getCatatanWbp: getCatatanWbp, getDashboard: getDashboard, getHari: getHari,
   getNilaiWbp: getNilaiWbp, getPerkembanganWbp: getPerkembanganWbp, getRiwayat: getRiwayat, getVersiData: getVersiData, login: login,
@@ -8624,7 +8805,8 @@ function pengaturanTampil_(st, at) {
     bobotHadir: at.bobotHadir, bobotNaik: at.bobotNaik, bobotLulus: at.bobotLulus, minSesi: at.minSesi,
     heroDetik: int_(st.hero_detik, 3, 0, 120), dashboardPublik: st.dashboard_publik !== "0",
     kegiatan: bacaKegiatan_(st),
-    tempat: bacaTempat_(st)
+    tempat: bacaTempat_(st),
+    modeInput: st.mode_input === "bulanan" ? "bulanan" : "harian"
   };
 }
 function bacaTempat_(st) {
@@ -8633,6 +8815,42 @@ function bacaTempat_(st) {
   const out = {};
   HARI.forEach(h => { const v = bersih_(o && o[h], 40); if (v) out[h] = v; });
   return out;
+}
+function saveModeInput(token, mode) {
+  const ctx = otorisasi_(token, "admin");
+  const m = mode === "bulanan" ? "bulanan" : "harian";
+  denganKunci_(() => writeSetting_("mode_input", m));
+  naikVersi_("s");
+  catat_(ctx.s, "UBAH CARA PENGISIAN", m);
+  return { success: true, message: m === "bulanan" ? "Cara pengisian: sebulan sekali dari buku." : "Cara pengisian: setiap hari." };
+}
+// Input bulanan: absensi banyak tanggal + kenaikan level sekaligus (disalin dari buku).
+// data: { absen: { "2026-11-02": [{ id, s, k }], ... }, nilai: { tanggal, items: [{ id, n: { materi: level } }] } }
+function simpanBulanan(token, data) {
+  const ctx = otorisasi_(token, "act_absensi");
+  const absen = (data && data.absen) || {};
+  const tgls = Object.keys(absen).filter(t => tglValid_(t) && t <= hariIni_()).sort().slice(0, 40);
+  let nAbs = 0;
+  for (let i = 0; i < tgls.length; i++) {
+    const items = [].concat(absen[tgls[i]] || []);
+    if (!items.length) continue;
+    lupakan_();
+    const r = simpanAbsensi(token, { tanggal: tgls[i], items: items });
+    if (r && r.success === false) return gagal_(tgls[i] + ": " + r.message);
+    nAbs++;
+  }
+  let nNilai = 0;
+  const nl = data && data.nilai;
+  if (nl && Array.isArray(nl.items) && nl.items.length) {
+    otorisasi_(token, "act_input_monitoring");
+    lupakan_();
+    const r = simpanMonitoring(token, { tanggal: nl.tanggal, items: nl.items });
+    if (r && r.success === false) return gagal_("Kenaikan level: " + r.message);
+    nNilai = nl.items.length;
+  }
+  lupakan_();
+  catat_(ctx.s, "INPUT BULANAN", nAbs + " pertemuan, " + nNilai + " kenaikan level");
+  return { success: true, message: "Tersimpan: absensi " + nAbs + " pertemuan" + (nNilai ? ", level " + nNilai + " WBP" : "") + "." };
 }
 function saveTempatBelajar(token, o) {
   const ctx = otorisasi_(token, "admin");
