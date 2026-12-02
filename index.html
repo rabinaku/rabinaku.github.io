@@ -5156,7 +5156,7 @@ function bukuMonitoringHtml(o) {
   // 2. Tangga level: awal, target, tercapai
   halaman.push('<section class="hal"><h2>Tes awal, target &amp; kenaikan level</h2><p class="ket">Centang <b>Awal</b> (hasil tes saat mulai) dan <b>Target</b>. Saat WBP naik ke suatu level, isi tanggal dan paraf penguji di baris level itu.</p>' +
     '<div class="tangga">' + o.program.map(p => '<table class="lv"><thead><tr><th class="nm">' + e(p) + "</th><th>Awal</th><th>Target</th><th>Tanggal tercapai</th><th>Paraf penguji</th></tr></thead><tbody>" +
-      ['Tidak ikut materi ini'].concat(o.level[p] || []).map((l, i) => "<tr" + (i === 0 ? ' class="redup"' : "") + '><td class="nm">' + e(l) + "</td><td>" + kotak + "</td><td>" + (i === 0 ? "" : kotak) + "</td><td></td><td></td></tr>").join("") + "</tbody></table>").join("") + "</div>" +
+      (o.level[p] || []).map(l => '<tr><td class="nm">' + e(l) + "</td><td>" + kotak + "</td><td>" + kotak + "</td><td></td><td></td></tr>").join("") + "</tbody></table>").join("") + "</div>" +
     kaki(++hal) + "</section>");
   // 3-5. Catatan pertemuan
   let no = 0;
@@ -5186,7 +5186,7 @@ function bukuMonitoringHtml(o) {
     ".ident th{width:34%;text-align:left;background:#f3f3f3;font-weight:600}.ident td{height:38px}" +
     ".kt{display:inline-block;width:11px;height:11px;border:1.4px solid #000;vertical-align:-1px;margin-right:2px}" +
     ".petunjuk{margin-top:16px;font-size:9.5pt;border:1px dashed #666;border-radius:8px;padding:8px 12px}.petunjuk ol{margin:4px 0 0 16px;padding:0}.petunjuk li{margin:2px 0}" +
-    ".tangga{display:grid;gap:7px}.lv td,.lv th{padding:2px 6px;font-size:9.5pt;height:24px}.lv td{text-align:center}.lv .nm{text-align:left;width:40%}.lv thead th.nm{text-align:left;font-size:11pt}.lv tr.redup td{color:#555;font-style:italic}" +
+    ".tangga{display:grid;gap:7px}.lv td,.lv th{padding:2px 6px;font-size:9.5pt;height:26px}.lv td{text-align:center}.lv .nm{text-align:left;width:40%}.lv thead th.nm{text-align:left;font-size:11pt}.lv tr.redup td{color:#555;font-style:italic}" +
     ".pt td{height:30px;text-align:center}.pt td:nth-child(4),.pt td:nth-child(5){text-align:left}.rk td{height:44px}" +
     ".ttd{display:flex;justify-content:space-around;margin-top:22px;text-align:center;font-size:10pt}" +
     ".kaki{position:absolute;left:14mm;right:14mm;bottom:7mm;display:flex;justify-content:space-between;font-size:8pt;color:#555;border-top:1px solid #bbb;padding-top:3px}" +
@@ -6066,7 +6066,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.9";
+const VERSI_UI = "10.10";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -7086,7 +7086,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.9";
+const VERSI = "10.10";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
