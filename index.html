@@ -2441,7 +2441,12 @@ function daftarLonceng() {
   if (n) out.push({ ikon: "fa-cloud-arrow-up", warna: "#c98500", judul: "Belum terkirim ke server", ket: "Isian tersimpan di perangkat ini. Ketuk untuk mengirim sekarang.", n: n, aksi: () => { KIRIM.gagal = 0; kirimJalan(); toast("Mencoba mengirim…", "info"); } });
   const libur = liburPada(S.hariIni);
   const d = S.hariData[S.hariIni];
-  if (d && !libur) {
+  if (modeBulanan()) {
+    // Mode bulanan: tidak ada tugas harian; yang ditagih hanya buku bulan yang sedang diinput.
+    const bln = bulanBawaan(), r = rekapBulan(bln);
+    if ((bisa("act_absensi") || bisa("act_input_monitoring")) && r.hari && r.tercatat < r.hari && (bln < S.hariIni.slice(0, 7) || +S.hariIni.slice(8, 10) >= 25))
+      out.push({ ikon: "fa-book", warna: "#2563eb", judul: "Input buku " + namaBulanDari(bln), ket: (r.hari - r.tercatat) + " dari " + r.hari + " hari belajar belum disalin dari buku.", n: r.hari - r.tercatat, aksi: () => { buka("absensi", "isi"); dialogInputBulanan(bln); } });
+  } else if (d && !libur) {
     const jadwal = (S.wbps || []).filter(w => terjadwal(w, S.hariIni));
     if (bisa("act_absensi")) {
       const sisa = jadwal.filter(w => !d.abs[w.id]).length;
@@ -2457,6 +2462,8 @@ function daftarLonceng() {
   if (S.role === "admin" && S.menunggu) out.push({ ikon: "fa-user-clock", warna: "#7c3aed", judul: "Pendaftaran akun menunggu", ket: S.menunggu + " orang mendaftar dan menunggu persetujuan Anda.", n: S.menunggu, aksi: () => buka("pengaturan", "pengguna") });
   if (S.role === "admin") {
     const aktif = (S.wbps || []).filter(w => !w.ar);
+    const tanpaStatus = aktif.filter(w => !w.sh).length;
+    if (tanpaStatus) out.push({ ikon: "fa-scale-balanced", warna: "#b45309", judul: "Status napi/tahanan belum diisi", ket: tanpaStatus + " WBP belum jelas narapidana atau tahanan. Daftar panggilan bergantung pada status ini.", n: tanpaStatus, aksi: () => buka("database", "") });
     const kurang = aktif.filter(w => !(w.hr || []).length || !w.jk).length;
     if (kurang) out.push({ ikon: "fa-address-book", warna: "#0f766e", judul: "Data WBP belum lengkap", ket: kurang + " WBP belum punya jadwal belajar atau jenis kelamin, sehingga tidak muncul di absensi / papan juara.", n: kurang, aksi: () => { DB.kurang = true; buka("database"); } });
   }
@@ -2470,19 +2477,20 @@ function perbaruiLonceng() {
   const t = el("jmlLonceng");
   t.textContent = n;
   t.classList.toggle("hidden", !n);
-  b.setAttribute("aria-label", n ? n + " tugas hari ini" : "Tugas hari ini: semua beres");
-  b.dataset.label = "Tugas hari ini";
+  const lbl = modeBulanan() ? "Tugas" : "Tugas hari ini";
+  b.setAttribute("aria-label", n ? n + " " + lbl.toLowerCase() : lbl + ": semua beres");
+  b.dataset.label = lbl;
 }
 function gambarLonceng() {
   const d = daftarLonceng();
   const p = el("panelLonceng");
   const libur = liburPada(S.hariIni);
-  p.innerHTML = '<div class="px-2 pt-2 pb-1"><div class="font-semibold">Tugas hari ini</div><div class="mini muted">' + esc(tglPanjang(S.hariIni)) + (libur ? " · libur: " + esc(libur) : teksLiburJk(liburJkPada(S.hariIni)) ? " · " + esc(teksLiburJk(liburJkPada(S.hariIni))) : "") + "</div></div>" +
+  p.innerHTML = '<div class="px-2 pt-2 pb-1"><div class="font-semibold">' + (modeBulanan() ? "Tugas" : "Tugas hari ini") + '</div><div class="mini muted">' + esc(tglPanjang(S.hariIni)) + (libur ? " · libur: " + esc(libur) : teksLiburJk(liburJkPada(S.hariIni)) ? " · " + esc(teksLiburJk(liburJkPada(S.hariIni))) : "") + "</div></div>" +
     (d.length ? d.map((x, i) =>
       '<button type="button" class="feed-item" data-i="' + i + '" style="align-items:flex-start"><span class="feed-ikon" style="background:' + x.warna + '"><i class="fa-solid ' + x.ikon + '"></i></span>' +
       '<span class="flex-1 min-w-0"><span class="block font-semibold" style="color:var(--text)">' + esc(x.judul) + '</span><span class="block mini muted" style="white-space:normal">' + esc(x.ket) + "</span></span>" +
       '<span class="badge b-muted num">' + x.n + "</span></button>").join("")
-    : '<div class="kosong-isi kecil"><i class="fa-solid fa-circle-check t-ok mr-1"></i>Semua tugas hari ini sudah beres.</div>');
+    : '<div class="kosong-isi kecil"><i class="fa-solid fa-circle-check t-ok mr-1"></i>' + (modeBulanan() ? "Semua tugas sudah beres." : "Semua tugas hari ini sudah beres.") + "</div>");
   p.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { p.classList.add("hidden"); d[+b.dataset.i].aksi(); });
 }
 
@@ -3856,8 +3864,9 @@ function lambangPeringkat(r, ukuran) {
 // Kalender runtun bulan berjalan: api menyala di tanggal hadir, runtun yang sedang berjalan paling terang
 function htmlKalenderRuntun(w) {
   const kl = (w.b && w.b.kl) || "";
-  const awal = S.hariIni.slice(0, 8) + "01";
-  const y = +S.hariIni.slice(0, 4), m = +S.hariIni.slice(5, 7), nHari = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const bln = (w.b && w.b.bl) || S.hariIni.slice(0, 7);
+  const awal = bln + "-01";
+  const y = +bln.slice(0, 4), m = +bln.slice(5, 7), nHari = new Date(Date.UTC(y, m, 0)).getUTCDate();
   // runtun berjalan: dari catatan terakhir mundur; izin/sakit tidak memutus, alpa memutus
   const runtun = {};
   let n = 0;
@@ -3890,7 +3899,8 @@ function htmlKartuWbp(w) {
   const r = infoPeringkat(w);
   const statusWarna = { "Aktif": "ok", "Tidak Aktif": "bad", "Lulus": "gold", "Arsip": "muted" }[w.st] || "muted";
   const chip = [];
-  chip.push('<span class="sl-chip"><i class="fa-solid ' + (w.jk === "P" ? "fa-venus" : "fa-mars") + '"></i>' + (w.jk === "P" ? "Putri" : w.jk === "L" ? "Putra" : "JK belum diisi") + "</span>");
+  if (adaPutri() || !w.jk) chip.push('<span class="sl-chip"><i class="fa-solid ' + (w.jk === "P" ? "fa-venus" : "fa-mars") + '"></i>' + (w.jk === "P" ? "Putri" : w.jk === "L" ? "Putra" : "JK belum diisi") + "</span>");
+  chip.push('<span class="sl-chip"><i class="fa-solid fa-scale-balanced"></i>' + (w.sh === "N" ? "Narapidana" : w.sh === "T" ? "Tahanan" : "Status belum diisi") + "</span>");
   if (w.bl) chip.push('<span class="sl-chip"><i class="fa-solid fa-door-closed"></i>Blok ' + esc(w.bl) + "</span>");
   chip.push('<span class="sl-chip"><i class="fa-solid fa-calendar-day"></i>' + esc((w.hr || []).length ? w.hr.join(", ") : "Belum ada jadwal") + "</span>");
   const skill = PROGRAM.map((p, i) => {
@@ -3902,6 +3912,7 @@ function htmlKartuWbp(w) {
       '<div class="sl-seg" role="img" aria-label="' + esc(p + ": " + w.sk[i] + ", target " + w.tg[i]) + '">' + seg + "</div></div>";
   }).join("");
   const b = w.b || {};
+  const labelBlnKartu = b.bl && b.bl !== S.hariIni.slice(0, 7) ? BULAN[+b.bl.slice(5, 7) - 1] : "Bulan ini";
   const pcHadir = b.pc == null ? null : b.pc;
   const tanda = [];
   if (w.kl) tanda.push('<span class="sl-tanda warn"><i class="fa-solid fa-door-open"></i>Keluar ' + esc(tglPendek(w.kl[0])) + ": " + esc(w.kl[1]) + "</span>");
@@ -3924,9 +3935,9 @@ function htmlKartuWbp(w) {
     '<div class="sl-xp"><div class="sl-xp-atas"><span>PROGRES PERINGKAT</span><span><b class="num">' + r.pr + "%</b>" + (r.berikut ? ' <span class="sl-redup">· ' + r.sisa + "% lagi ke " + esc(r.berikut.n) + "</span>" : ' <span class="sl-redup">· semua target tercapai</span>') + "</span></div>" +
     '<div class="sl-xp-bar"><div class="sl-xp-isi" style="width:' + Math.max(2, r.pr) + '%"></div>' + garisPeringkat + "</div></div>" +
     // bulan ini: satu baris ringkas
-    '<div class="sl-ringkas" aria-label="Bulan ini">' +
-    tile("hadir", "fa-heart-pulse", "HADIR", pcHadir == null ? "—" : pcHadir + "%", '<div class="sl-hadir-bar"><i style="width:' + (pcHadir || 0) + '%"></i></div><small>' + (b.h || 0) + " hadir" + (b.a ? " · " + b.a + " alpa" : "") + "</small>", "Bulan ini · terakhir hadir " + relatif(w.lh)) +
-    tile("poin", "fa-coins", "POIN", angka(b.po || 0), "<small>bulan ini</small>") +
+    '<div class="sl-ringkas" aria-label="' + esc(labelBlnKartu) + '">' +
+    tile("hadir", "fa-heart-pulse", "HADIR", pcHadir == null ? "—" : pcHadir + "%", '<div class="sl-hadir-bar"><i style="width:' + (pcHadir || 0) + '%"></i></div><small>' + (b.h || 0) + " hadir" + (b.a ? " · " + b.a + " alpa" : "") + "</small>", labelBlnKartu + " · terakhir hadir " + relatif(w.lh)) +
+    tile("poin", "fa-coins", "POIN", angka(b.po || 0), "<small>" + esc(labelBlnKartu.toLowerCase()) + "</small>") +
     tile("naik", "fa-angles-up", "NAIK", "+" + (b.n || 0), "<small>tingkat</small>") +
     "</div>" +
     // kalender runtun bulan ini
@@ -4590,7 +4601,7 @@ function renderRiwayat(wadah, jenis) {
   const nilai = jenis === "nilai";
   const pre = "riw-" + jenis;
   const bagian = [];
-  if (S.akses === "semua") bagian.push({ k: "jk", label: "Jenis kelamin", ikon: "fa-venus-mars", pilihan: [["", "Semua"], ["L", "Putra"], ["P", "Putri"]] });
+  if (S.akses === "semua" && adaPutri()) bagian.push({ k: "jk", label: "Jenis kelamin", ikon: "fa-venus-mars", pilihan: [["", "Semua"], ["L", "Putra"], ["P", "Putri"]] });
   if (nilai) bagian.push({ k: "p", label: "Materi", ikon: "fa-book-open", pilihan: [["", "Semua materi"]].concat(PROGRAM.map(x => [x, x])) });
   else bagian.push({ k: "st", label: "Status", ikon: "fa-user-check", pilihan: [["", "Semua status"]].concat(STATUS_ABSEN.map(x => [x, x])) });
   bagian.push({ k: "rentang", label: "Tanggal", ikon: "fa-calendar-days" });
@@ -4811,7 +4822,7 @@ function renderDatabase() {
   const ubah = bisa("act_edit_wbp");
   const ulang = () => { DB.hal = 0; renderDatabase(); };
   const bagian = [{ k: "st", label: "Status", ikon: "fa-circle-half-stroke", pilihan: [["", "Semua (tanpa arsip)"], ["Aktif", "Aktif"], ["Tidak Aktif", "Tidak aktif"], ["Lulus", "Lulus"], ["Arsip", "Diarsipkan / keluar"]] }];
-  if (S.akses === "semua") bagian.push({ k: "jk", label: "Jenis kelamin", ikon: "fa-venus-mars", pilihan: [["", "Semua"], ["L", "Putra"], ["P", "Putri"]] });
+  if (S.akses === "semua" && adaPutri()) bagian.push({ k: "jk", label: "Jenis kelamin", ikon: "fa-venus-mars", pilihan: [["", "Semua"], ["L", "Putra"], ["P", "Putri"]] });
   bagian.push({ k: "hari", label: "Jadwal", ikon: "fa-calendar-week", pilihan: [["", "Semua hari"]].concat(HARI.map(h => [h, h]), [["-", "Belum ada jadwal"]]) });
   bagian.push({ k: "kurang", label: "Kelengkapan", pendek: "Data belum lengkap", ikon: "fa-circle-exclamation", centang: "Hanya yang jenis kelamin / jadwalnya belum diisi" });
   const cfg = {
@@ -4881,7 +4892,7 @@ function barisDb(w, ubah) {
   const id = esc(w.id);
   const warnaSt = { "Aktif": "b-ok", "Tidak Aktif": "b-bad", "Lulus": "b-gold", "Arsip": "b-muted" }[w.st] || "b-muted";
   const kurang = [!w.jk ? "JK belum diisi" : "", !(w.hr || []).length ? "jadwal belum ada" : ""].filter(Boolean);
-  const sub = [w.jk === "P" ? "Putri" : w.jk === "L" ? "Putra" : "", w.sh === "N" ? "Narapidana" : w.sh === "T" ? "Tahanan" : "", w.bl ? "Blok " + w.bl : "", w.kl ? "keluar " + tglPendek(w.kl[0]) + " (" + w.kl[1] + ")" : (w.hr || []).join(", ")].filter(Boolean).join(" · ");
+  const sub = [w.jk === "P" ? "Putri" : w.jk === "L" && adaPutri() ? "Putra" : "", w.sh === "N" ? "Narapidana" : w.sh === "T" ? "Tahanan" : "", w.bl ? "Blok " + w.bl : "", w.kl ? "keluar " + tglPendek(w.kl[0]) + " (" + w.kl[1] + ")" : (w.hr || []).join(", ")].filter(Boolean).join(" · ");
   return '<div class="baris' + (DB.pilih[w.id] ? " selesai" : "") + '">' +
     (ubah ? '<input type="checkbox" data-pilih="' + id + '" aria-label="Pilih ' + esc(w.nm) + '"' + (DB.pilih[w.id] ? " checked" : "") + ' style="width:18px;height:18px">' : "") +
     '<button type="button" class="flex items-center gap-3 min-w-0 flex-1 text-left" data-kartu="' + id + '">' + avatar(w, 36) +
@@ -4999,7 +5010,7 @@ function pasangKegiatan(kotak) {
         '<button type="button" class="btn btn-ghost btn-ikon" data-kg-hapus="' + i + '" title="Hapus kegiatan" aria-label="Hapus kegiatan"><i class="fa-solid fa-trash-can t-bad"></i></button></div>' +
         '<div><div class="lbl">Hari</div>' + chipHari("kgHari" + i, k.hari || []) + "</div>" +
         '<div class="grid sm:grid-cols-2 gap-3"><div><label class="lbl" for="kgBlok' + i + '">Blok</label><input class="inp" id="kgBlok' + i + '" data-kg-blok="' + i + '" value="' + esc((k.blok || []).join(", ")) + '" placeholder="kosongkan = semua blok, atau mis. A, B"></div>' +
-        '<div><label class="lbl" for="kgJk' + i + '">Untuk</label><select class="inp" id="kgJk' + i + '" data-kg-jk="' + i + '">' +
+        '<div' + (adaPutri() || k.jk ? "" : ' class="hidden"') + '><label class="lbl" for="kgJk' + i + '">Untuk</label><select class="inp" id="kgJk' + i + '" data-kg-jk="' + i + '">' +
         [["", "Putra dan putri"], ["L", "Putra saja"], ["P", "Putri saja"]].map(o => '<option value="' + o[0] + '"' + ((k.jk || "") === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + "</select></div></div></div>").join("") + "</div>"
         : '<div class="kosong-isi">Belum ada kegiatan rutin.</div>') +
       '<div class="flex gap-2 mt-3 flex-wrap"><button type="button" class="btn" id="kgTambah"><i class="fa-solid fa-plus"></i>Tambah kegiatan</button>' +
@@ -6222,7 +6233,7 @@ function admLibur(box) {
     '<section class="card card-pad" id="tbKotak"></section>' +
     '<section class="card card-pad" id="miKotak"></section>' +
     '<section class="card card-pad"><h2 class="h3 mb-3">Tambah libur</h2>' +
-    '<div class="mb-4"><div class="lbl">Berlaku untuk</div><div class="seg" id="lbLingkup">' + Object.keys(LABEL_LINGKUP).map(k => '<button type="button" data-v="' + k + '" class="' + (k === lingkup ? "on" : "") + '" aria-pressed="' + (k === lingkup) + '">' + LABEL_LINGKUP[k] + "</button>").join("") + "</div>" +
+    '<div class="mb-4' + (adaPutri() ? "" : " hidden") + '"><div class="lbl">Berlaku untuk</div><div class="seg" id="lbLingkup">' + Object.keys(LABEL_LINGKUP).map(k => '<button type="button" data-v="' + k + '" class="' + (k === lingkup ? "on" : "") + '" aria-pressed="' + (k === lingkup) + '">' + LABEL_LINGKUP[k] + "</button>").join("") + "</div>" +
     '<div class="bantu" id="lbBantu"></div></div>' +
     '<div class="grid gap-4 sm:grid-cols-3 items-end">' +
     '<div><label class="lbl" for="lbMulai">Tanggal</label><input type="date" class="inp" id="lbMulai" value="' + S.hariIni + '"></div>' +
@@ -6399,7 +6410,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.21";
+const VERSI_UI = "10.22";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -7419,7 +7430,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.21";
+const VERSI = "10.22";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -8197,10 +8208,16 @@ function sebelumTgl_(M, w, p, tgl) {
 
 // Kehadiran bulan berjalan per tanggal, ringkas: satu huruf per tanggal sampai hari ini
 // ("-" belum ada catatan, H hadir, I izin, S sakit, A alpa) -> untuk kalender runtun di kartu WBP
-function kalenderBulan_(M, a) {
-  const awal = M.hariIni.slice(0, 8) + "01", n = +M.hariIni.slice(8, 10);
+// Mode bulanan: tanggal 1–10 buku bulan lalu yang sedang diinput, jadi kartu WBP menampilkan bulan lalu.
+function kodeBulanBuku_(hariIni) {
+  const st = readSettings_();
+  return st.mode_input === "bulanan" && +String(hariIni).slice(8, 10) <= 10 ? "bulan_lalu" : "bulan_ini";
+}
+function kalenderBulan_(M, a, per) {
+  const awal = per ? per.mulai : M.hariIni.slice(0, 8) + "01";
+  const ujung = per && per.akhir < M.hariIni ? per.akhir : M.hariIni, n = +ujung.slice(8, 10);
   const isi = new Array(n).fill("-");
-  a.presensi.forEach(x => { if (x[0] >= awal && x[0] <= M.hariIni) isi[+x[0].slice(8, 10) - 1] = x[1].charAt(0); });
+  a.presensi.forEach(x => { if (x[0] >= awal && x[0] <= ujung) isi[+x[0].slice(8, 10) - 1] = x[1].charAt(0); });
   return isi.join("");
 }
 
@@ -8441,7 +8458,7 @@ function ringkasWbp_(M, w, ctx, perBulan) {
     ld: a.logTerakhir, lh: a.hadirTerakhir, md: a.mandek, mt: a.mingguTanpaNilai,
     lj: a.lonjakan.filter(x => x.tgl >= tambahHari_(M.hariIni, -60)).map(x => [x.tgl, x.p, lbl(x.p, x.dari), lbl(x.p, x.ke), x.naik]),
     tu: a.turun.map(x => [x.p, lbl(x.p, x.rekor), lbl(x.p, x.sekarang)]),
-    b: { h: mb.hadir, i: mb.izin, s: mb.sakit, a: mb.alpa, pc: mb.persen, sk: mb.streak, n: mb.naik, po: mb.poin, l: mb.lulus ? 1 : 0, kl: kalenderBulan_(M, a) }
+    b: { h: mb.hadir, i: mb.izin, s: mb.sakit, a: mb.alpa, pc: mb.persen, sk: mb.streak, n: mb.naik, po: mb.poin, l: mb.lulus ? 1 : 0, kl: kalenderBulan_(M, a, perBulan), bl: perBulan.mulai.slice(0, 7) }
   };
   if (ctx.perms.data_alamat_blok) { o.bl = w.blok; o.al = w.alamat; }
   return o;
@@ -10687,7 +10704,7 @@ function kunciDash_(ctx, kode, hariIni) { return "dash6|" + versiData_() + "|" +
 function capInti_() { const c = capVersi_(); return [c.w, c.wU, c.s, c.u, c.k, c.kU].join("|"); }   // k = hari libur
 
 function bangunApp_(M, ctx) {
-  const perBulan = rentang_("bulan_ini", M.hariIni);
+  const perBulan = rentang_(kodeBulanBuku_(M.hariIni), M.hariIni);
   const berat = bersihkan_({
     wbps: M.wbp.filter(w => bolehWbp_(ctx.akses, w.jk)).map(w => ringkasWbp_(M, w, ctx, perBulan)),
     hari: isiHariModel_(M, ctx, M.hariIni)
