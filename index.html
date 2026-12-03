@@ -5317,7 +5317,11 @@ async function unduhPdfHtml(html, namaFile, kertas) {
     if (!hal.length) throw new Error("Tidak ada halaman untuk diunduh.");
     const pdf = new window.jspdf.jsPDF({ unit: "mm", format: [lebar, tinggi], orientation: "portrait", compress: true });
     for (let i = 0; i < hal.length; i++) {
-      const kv = await window.html2canvas(hal[i], { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: d.documentElement.scrollWidth });
+      const opsi = { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: d.documentElement.scrollWidth };
+      // foreignObject = render bawaan browser, posisi teks dalam tabel tepat. Bila gagal, pakai render biasa.
+      let kv;
+      try { kv = await window.html2canvas(hal[i], Object.assign({ foreignObjectRendering: true }, opsi)); if (!kv.width || !kv.height) throw 0; }
+      catch (e) { kv = await window.html2canvas(hal[i], opsi); }
       const t = kv.height * lebar / kv.width;
       if (i) pdf.addPage([lebar, tinggi], "portrait");
       if (t <= tinggi) pdf.addImage(kv.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, lebar, t);
@@ -5415,7 +5419,7 @@ function penggantiBlokHtml(bloks, kertas, tgl) {
       .sort((x, y) => x.k.no - y.k.no || x.nm.localeCompare(y.nm));
     const sibuk = hr ? semua.filter(w => kegiatanPadaHari(w, hr)) : [];
     const orang = semua.filter(w => sibuk.indexOf(w) === -1);
-    const kamar = Array.from(new Set(orang.map(w => w.k.teks).filter(Boolean)));
+    const kamar = Array.from(new Set(orang.map(w => w.k.teks).filter(t => t && /\d/.test(t))));
     const kosong = Math.max(5, (f4 ? 25 : 20) - orang.length - (sibuk.length ? 2 : 0));
     const naskah = "Panggilan untuk Blok " + b + (kamar.length ? ", kamar " + kamar.join(", ") : "") +
       ". Hari ini Blok " + b + " belajar BTQ, Sholat dan Membaca menggantikan jadwal blok lain. Harap segera naik ke " + tempat + ". Terima kasih.";
@@ -6325,7 +6329,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.17";
+const VERSI_UI = "10.18";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
