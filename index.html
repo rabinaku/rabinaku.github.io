@@ -5417,18 +5417,16 @@ function penggantiBlokHtml(bloks, kertas, tgl) {
   const halaman = bloks.map(b => {
     const semua = (S.wbps || []).filter(w => !w.ar && blokHuruf(w.bl) === b).map(w => Object.assign({ k: kunciKamar(w.bl) }, w))
       .sort((x, y) => x.k.no - y.k.no || x.nm.localeCompare(y.nm));
-    const sibuk = hr ? semua.filter(w => kegiatanPadaHari(w, hr)) : [];
-    const orang = semua.filter(w => sibuk.indexOf(w) === -1);
-    const kosong = Math.max(6, (f4 ? 31 : 27) - orang.length - (sibuk.length ? 2 : 0));
+    const orang = semua;
+    const kosong = Math.max(6, (f4 ? 31 : 27) - orang.length);
     return '<section class="hal"><div class="inst">' + esc(inst) + "</div><h1>Daftar Panggil Pengganti</h1>" +
       '<div class="sub"><b>Blok ' + esc(b) + "</b> menggantikan blok yang berhalangan · " +
       (tgl ? esc(tglPanjang(tgl)) : "Hari/tanggal: ............................") + " · di <b>" + esc(tempat) + "</b></div>" +
       '<table class="ps"><thead><tr><th style="width:9mm">No</th><th>Nama</th><th style="width:20mm">Kamar</th><th style="width:18mm">Hadir ✓</th><th style="width:34mm">Keterangan</th></tr></thead><tbody>' +
-      orang.map((w, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(w.nm) + (w.pj ? " <i>(pengajar)</i>" : "") + "</td><td>" + esc(w.bl || "") + "</td><td></td><td></td></tr>").join("") +
+      orang.map((w, i) => { const kg = hr ? kegiatanPadaHari(w, hr) : null; return "<tr><td>" + (i + 1) + "</td><td>" + esc(w.nm) + (w.pj ? " <i>(pengajar)</i>" : "") + "</td><td>" + esc(w.bl || "") + "</td><td></td><td class=\"kt\">" + (kg ? esc(kg.nama) : "") + "</td></tr>"; }).join("") +
       '<tr class="baru"><td colspan="5">Pendaftar baru / WBP yang ikut tetapi belum ada di daftar (tulis tangan, laporkan ke petugas)</td></tr>' +
       Array.from({ length: kosong }, (_, i) => '<tr class="ksg"><td>' + (orang.length + i + 1) + "</td><td></td><td></td><td></td><td></td></tr>").join("") +
       "</tbody></table>" +
-      (sibuk.length ? '<div class="cat">Tidak dipanggil karena ada kegiatan ' + esc(kegiatanPadaHari(sibuk[0], hr).nama) + " pada hari ini: " + esc(sibuk.map(w => w.nm).join(", ")) + ".</div>" : "") +
       "</section>";
   }).join("");
   return '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Daftar Panggil Pengganti</title><style>' +
@@ -5438,7 +5436,7 @@ function penggantiBlokHtml(bloks, kertas, tgl) {
     ".mic{border:1.5px solid #000;border-radius:2mm;padding:2.5mm 3.5mm;font-size:11pt;line-height:1.4;margin-bottom:3mm}.isian{font-size:10.5pt;margin:0 0 3mm}" +
     "table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:1.6mm 3mm;vertical-align:middle;text-align:left}" +
     ".ps th{background:#eee;font-size:10pt}.ps td{font-size:10.5pt}.ps td:first-child{text-align:center}.ps tr{page-break-inside:avoid}" +
-    ".ps tr.baru td{background:#f3f3f3;font-size:9.5pt;font-weight:700}.ps tr.ksg td{height:8mm}" +
+    ".ps tr.baru td{background:#f3f3f3;font-size:9.5pt;font-weight:700}.ps tr.ksg td{height:8mm}.ps td.kt{font-size:9pt;color:#333}" +
     ".cat{margin-top:3mm;font-size:9.5pt;color:#333;border:1px dashed #777;border-radius:2mm;padding:2mm 3mm}" +
     "@page{size:" + lebar + "mm " + (tinggi + 1) + "mm;margin:0}</style></head><body>" + halaman + "</body></html>";
 }
