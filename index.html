@@ -4775,7 +4775,7 @@ function renderDatabase() {
     reset: () => { DB.st = ""; DB.jk = ""; DB.hari = ""; DB.kurang = false; ulang(); }
   };
   v.innerHTML = kepalaHal("Data WBP", "Nama, jenis kelamin, jadwal hari belajar, level awal, dan target tiap materi.",
-    '<button type="button" class="btn" id="dbJadwalBlok" title="Jadwal mingguan & peserta per blok, untuk ditempel"><i class="fa-solid fa-calendar-week"></i>Jadwal per blok</button>' +
+    '<button type="button" class="btn" id="dbJadwalBlok" title="Cetak per blok: pengganti hari ini atau jadwal mingguan untuk ditempel"><i class="fa-solid fa-calendar-week"></i>Cetak per blok</button>' +
     '<button type="button" class="btn" id="dbBuku" title="Template buku monitoring per WBP (diisi pulpen)"><i class="fa-solid fa-book"></i>Buku monitoring</button>' +
     (ubah ? '<button type="button" class="btn" id="dbBagi" title="Bagi WBP ke hari belajar secara merata"><i class="fa-solid fa-shuffle"></i>Bagi jadwal</button><button type="button" class="btn" id="dbNaskah" title="Naskah panggilan untuk dibacakan lewat mic"><i class="fa-solid fa-bullhorn"></i>Naskah panggilan</button><button type="button" class="btn" id="dbTempel" title="Tambah banyak sekaligus dari Excel atau PDF"><i class="fa-solid fa-paste"></i>Tempel daftar</button><button type="button" class="btn btn-primary" id="dbTambah"><i class="fa-solid fa-user-plus"></i>Tambah</button>' : "")) +
     '<div class="mb-4">' + htmlSaring(cfg) + "</div>" +
@@ -5355,22 +5355,68 @@ function jadwalBlokHtml(bloks, kertas) {
     ".cat{margin-top:5mm;font-size:9.5pt;color:#333;border:1px dashed #777;border-radius:2mm;padding:2mm 3mm}" +
     "@page{size:" + lebar + "mm " + (tinggi + 1) + "mm;margin:0}</style></head><body>" + halaman + "</body></html>";
 }
+// Lembar panggil pengganti: dipakai bila blok yang terjadwal berhalangan, supaya pengajaran tidak libur.
+function penggantiBlokHtml(bloks, kertas, tgl) {
+  const f4 = kertas === "F4", lebar = f4 ? 215 : 210, tinggi = f4 ? 329 : 296;
+  const inst = (S.set && (S.set.institusi || S.set.app_subtitle)) || "";
+  const hr = tgl ? namaHari(tgl) : "", tempat = hr ? tempatHari(hr) : "aula";
+  const halaman = bloks.map(b => {
+    const semua = (S.wbps || []).filter(w => !w.ar && blokHuruf(w.bl) === b).map(w => Object.assign({ k: kunciKamar(w.bl) }, w))
+      .sort((x, y) => x.k.no - y.k.no || x.nm.localeCompare(y.nm));
+    const sibuk = hr ? semua.filter(w => kegiatanPadaHari(w, hr)) : [];
+    const orang = semua.filter(w => sibuk.indexOf(w) === -1);
+    const kamar = Array.from(new Set(orang.map(w => w.k.teks).filter(Boolean)));
+    const kosong = Math.max(5, (f4 ? 25 : 20) - orang.length - (sibuk.length ? 2 : 0));
+    const naskah = "Panggilan untuk Blok " + b + (kamar.length ? ", kamar " + kamar.join(", ") : "") +
+      ". Hari ini Blok " + b + " belajar BTQ, Sholat dan Membaca menggantikan jadwal blok lain. Harap segera naik ke " + tempat + ". Terima kasih.";
+    return '<section class="hal"><div class="inst">' + esc(inst) + "</div><h1>Daftar Panggil Pengganti</h1>" +
+      '<div class="sub"><b>Blok ' + esc(b) + "</b> menggantikan blok yang berhalangan · " +
+      (tgl ? esc(tglPanjang(tgl)) : "Hari/tanggal: ............................") + " · di <b>" + esc(tempat) + "</b></div>" +
+      '<div class="mic"><b>Naskah mic (dibaca 2 kali):</b><br>"' + esc(naskah) + '"</div>' +
+      '<div class="isian">Blok yang berhalangan: ............ &nbsp; Alasan: ...................................................</div>' +
+      '<table class="ps"><thead><tr><th style="width:9mm">No</th><th>Nama</th><th style="width:20mm">Kamar</th><th style="width:18mm">Hadir ✓</th><th style="width:34mm">Keterangan</th></tr></thead><tbody>' +
+      orang.map((w, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(w.nm) + (w.pj ? " <i>(pengajar)</i>" : "") + "</td><td>" + esc(w.bl || "") + "</td><td></td><td></td></tr>").join("") +
+      '<tr class="baru"><td colspan="5">Pendaftar baru / WBP yang ikut tetapi belum ada di daftar (tulis tangan, laporkan ke petugas)</td></tr>' +
+      Array.from({ length: kosong }, (_, i) => '<tr class="ksg"><td>' + (orang.length + i + 1) + "</td><td></td><td></td><td></td><td></td></tr>").join("") +
+      "</tbody></table>" +
+      (sibuk.length ? '<div class="cat">Tidak dipanggil karena ada kegiatan ' + esc(kegiatanPadaHari(sibuk[0], hr).nama) + " pada hari ini: " + esc(sibuk.map(w => w.nm).join(", ")) + ".</div>" : "") +
+      '<div class="cat">Setelah selesai, kehadiran ditulis di buku monitoring masing-masing WBP dan lembar ini diserahkan ke petugas untuk diinput bulanan.</div></section>';
+  }).join("");
+  return '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Daftar Panggil Pengganti</title><style>' +
+    "*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}" +
+    ".hal{width:" + lebar + "mm;min-height:" + tinggi + "mm;padding:13mm 15mm;page-break-after:always}.hal:last-child{page-break-after:auto}" +
+    ".inst{font-size:10pt;font-weight:700;letter-spacing:1px;text-align:center}h1{font-size:22pt;text-align:center;margin:2mm 0 1mm}.sub{text-align:center;font-size:11pt;margin-bottom:4mm}" +
+    ".mic{border:1.5px solid #000;border-radius:2mm;padding:2.5mm 3.5mm;font-size:11pt;line-height:1.4;margin-bottom:3mm}.isian{font-size:10.5pt;margin:0 0 3mm}" +
+    "table{width:100%;border-collapse:collapse}th,td{border:1px solid #333;padding:1.6mm 3mm;vertical-align:middle;text-align:left}" +
+    ".ps th{background:#eee;font-size:10pt}.ps td{font-size:10.5pt}.ps td:first-child{text-align:center}.ps tr{page-break-inside:avoid}" +
+    ".ps tr.baru td{background:#f3f3f3;font-size:9.5pt;font-weight:700}.ps tr.ksg td{height:8mm}" +
+    ".cat{margin-top:3mm;font-size:9.5pt;color:#333;border:1px dashed #777;border-radius:2mm;padding:2mm 3mm}" +
+    "@page{size:" + lebar + "mm " + (tinggi + 1) + "mm;margin:0}</style></head><body>" + halaman + "</body></html>";
+}
 async function dialogJadwalBlok() {
   const bloks = daftarBlok();
   if (!bloks.length) { await infoDialog("Belum ada blok", "Isi blok/kamar WBP terlebih dahulu.", "warn"); return; }
   const v = await dialog({
-    judul: "Cetak jadwal per blok", lebar: 520,
-    isi: '<div class="t2 mb-3">Satu halaman per blok berisi jadwal mingguan (belajar, tempat, kegiatan rutin) dan daftar pesertanya. Cocok ditempel di blok.</div>' +
+    judul: "Cetak per blok", lebar: 540,
+    isi: '<div class="lbl">Keperluan</div><div class="grid gap-2 mb-3" id="jbMode">' +
+      '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="jbM" value="ganti" checked style="width:18px;height:18px;margin-top:2px"><span><b>Pengganti hari ini</b><br><span class="bantu">Blok terjadwal berhalangan? Cetak blok lain sebagai pengganti: naskah mic, daftar nama dengan kolom hadir, dan baris kosong.</span></span></label>' +
+      '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="jbM" value="jadwal" style="width:18px;height:18px;margin-top:2px"><span><b>Jadwal mingguan</b><br><span class="bantu">Jadwal tetap blok + daftar peserta, untuk ditempel di blok.</span></span></label></div>' +
+      '<div id="jbTglWrap" class="mb-3"><label class="lbl" for="jbTgl">Tanggal</label><input type="date" class="inp" id="jbTgl" value="' + esc(S.hariIni || "") + '"></div>' +
       '<div class="lbl">Blok</div><div class="flex flex-wrap gap-3 mb-3" id="jbBlok">' + bloks.map(b => '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" value="' + b + '" checked style="width:18px;height:18px">Blok ' + b + "</label>").join("") + "</div>" +
       '<div class="lbl">Kertas</div><div class="flex gap-3" id="jbKertas"><label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="jbK" value="A4" checked style="width:18px;height:18px">A4</label><label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="jbK" value="F4" style="width:18px;height:18px">F4</label></div>',
     tombol: [{ teks: "Batal", nilai: null }, { teks: '<i class="fa-solid fa-print"></i>Cetak', nilai: "ok", kelas: "btn-primary", utama: true }],
     ambil: async (root) => {
       const b = Array.from(root.querySelectorAll("#jbBlok input:checked")).map(x => x.value);
       if (!b.length) throw new Error("Pilih minimal satu blok.");
-      return { b: b, k: root.querySelector("#jbKertas input:checked").value };
+      return { b: b, k: root.querySelector("#jbKertas input:checked").value, m: root.querySelector("#jbMode input:checked").value, t: root.querySelector("#jbTgl").value };
+    },
+    saatBuka: (root) => {
+      const atur = () => { root.querySelector("#jbTglWrap").style.display = root.querySelector("#jbMode input:checked").value === "ganti" ? "" : "none"; };
+      root.querySelectorAll("#jbMode input").forEach(x => x.onchange = atur);
+      atur();
     }
   });
-  if (v && v.b) bukaCetak(jadwalBlokHtml(v.b, v.k));
+  if (v && v.b) bukaCetak(v.m === "ganti" ? penggantiBlokHtml(v.b, v.k, v.t) : jadwalBlokHtml(v.b, v.k));
 }
 
 // ---------- Tempat belajar per hari ----------
@@ -6224,7 +6270,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.15";
+const VERSI_UI = "10.16";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -7244,7 +7290,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.15";
+const VERSI = "10.16";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
