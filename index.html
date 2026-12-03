@@ -5307,10 +5307,10 @@ async function unduhPdfHtml(html, namaFile, kertas) {
     ]);
     fr = document.createElement("iframe");
     fr.setAttribute("aria-hidden", "true");
-    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:" + Math.ceil(lebar * 96 / 25.4 + 4) + "px;height:1200px;border:0;visibility:hidden";
+    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:" + Math.ceil(lebar * 96 / 25.4 + 40) + "px;height:1400px;border:0;visibility:hidden";
     document.body.appendChild(fr);
     const d = fr.contentDocument;
-    d.open(); d.write(html); d.close();
+    d.open(); d.write(html.replace("</head>", "<style>html,body{overflow:hidden!important;margin:0}</style></head>")); d.close();
     await new Promise(r => (d.readyState === "complete" ? r() : fr.onload = r));
     if (d.fonts && d.fonts.ready) await d.fonts.ready;
     const hal = Array.from(d.querySelectorAll(".hal"));
