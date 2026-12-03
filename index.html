@@ -3083,6 +3083,7 @@ async function muatDashboard(diam, hanyaPeriode) {
     const sama = S.dash && JSON.stringify(S.dash) === JSON.stringify(d);
     const adaTampilan = S.view === "dashboard" && !!el("d-grid");
     S.dash = d;
+    if (S.sesi) perbaruiLonceng();
     try { localStorage.setItem("cm_dash6", JSON.stringify({ u: akunToken(S.token), p: S.periode, v: VERSI_UI, t: Date.now(), d: d })); } catch (e) { /* penuh: abaikan */ }
     if (S.view !== "dashboard") return;
     if (hanyaPeriode && adaTampilan) {
