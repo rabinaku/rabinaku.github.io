@@ -5414,7 +5414,9 @@ function penggantiBlokHtml(bloks, kertas, tgl) {
   const f4 = kertas === "F4", lebar = f4 ? 215 : 210, tinggi = f4 ? 329 : 296;
   const inst = (S.set && (S.set.institusi || S.set.app_subtitle)) || "";
   const halaman = bloks.map(b => {
-    const semua = (S.wbps || []).filter(w => !w.ar && blokHuruf(w.bl) === b).map(w => Object.assign({ k: kunciKamar(w.bl) }, w))
+    // Hanya narapidana + yang status hukumnya belum diisi. Tahanan (T) belum boleh keluar blok untuk belajar.
+    // Dibaca langsung dari data terbaru, jadi begitu status diubah ke Narapidana namanya otomatis ikut.
+    const semua = (S.wbps || []).filter(w => !w.ar && w.sh !== "T" && blokHuruf(w.bl) === b).map(w => Object.assign({ k: kunciKamar(w.bl) }, w))
       .sort((x, y) => x.k.no - y.k.no || x.nm.localeCompare(y.nm));
     const orang = semua;
     const kosong = Math.max(6, (f4 ? 31 : 27) - orang.length);
@@ -5576,7 +5578,7 @@ async function dialogNaskahPanggilan() {
   const isi = '<div class="grid gap-4">' +
     '<div><div class="lbl">Jenis panggilan</div><div class="grid gap-2" id="nkMode">' +
     '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="nkM" value="biasa" checked style="width:18px;height:18px;margin-top:2px"><span><b>Sesuai jadwal</b><br><span class="bantu">Naskah mic + daftar hadir untuk hari yang dipilih.</span></span></label>' +
-    '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="nkM" value="ganti" style="width:18px;height:18px;margin-top:2px"><span><b>Daftar per blok</b><br><span class="bantu">Untuk keperluan mendadak: daftar nama WBP blok yang dipilih, kolom hadir, dan baris kosong.</span></span></label></div></div>' +
+    '<label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="nkM" value="ganti" style="width:18px;height:18px;margin-top:2px"><span><b>Daftar per blok</b><br><span class="bantu">Untuk keperluan mendadak: daftar nama WBP blok yang dipilih, kolom hadir, dan baris kosong. Tahanan tidak dimasukkan.</span></span></label></div></div>' +
     '<div id="nkGanti" class="grid gap-4" style="display:none">' +
     '<div><div class="lbl">Blok</div><div class="flex flex-wrap gap-3" id="nkBlok">' + bloks.map(b => '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" value="' + b + '" style="width:18px;height:18px">Blok ' + b + "</label>").join("") + "</div></div>" +
     '<div class="grid sm:grid-cols-2 gap-4"><div><label class="lbl" for="nkTgl">Tanggal</label><input type="date" class="inp" id="nkTgl" value="' + esc(S.hariIni || "") + '"></div>' +
