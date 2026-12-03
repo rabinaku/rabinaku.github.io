@@ -2196,7 +2196,7 @@ const MENU = [
   { id: "monitoring", label: "Penilaian", ikon: "fa-seedling", boleh: () => bisa("act_input_monitoring") || bisa("view_monitoring") },
   { id: "database", label: "Data WBP", ikon: "fa-address-book", boleh: () => bisa("view_database") },
   { id: "pengaturan", label: "Pengaturan", ikon: "fa-gear", boleh: () => S.role === "admin",
-    sub: [{ id: "umum", label: "Umum & hadiah", ikon: "fa-sliders" }, { id: "pengguna", label: "Pengguna", ikon: "fa-users" },
+    sub: [{ id: "umum", label: "Umum & papan juara", ikon: "fa-sliders" }, { id: "pengguna", label: "Pengguna", ikon: "fa-users" },
           { id: "akses", label: "Hak akses", ikon: "fa-user-shield" },
           { id: "libur", label: "Libur & kegiatan", ikon: "fa-umbrella-beach" }, { id: "sistem", label: "Cadangan & log", ikon: "fa-database" }] }
 ];
@@ -3127,14 +3127,14 @@ function renderDashboardIsi() {
   }
   if (bisa("dash_leaderboard") && d.juara) tambahPenuh("juara", '<i class="fa-solid fa-trophy t-gold mr-2"></i>Papan juara', '<div class="flex items-center gap-1"><button type="button" class="btn btn-ghost btn-sm btn-ikon" id="jCara" title="Cara menghitung poin" aria-label="Cara menghitung poin"><i class="fa-solid fa-circle-info"></i></button><button type="button" class="btn btn-ghost btn-sm btn-ikon" id="jExcel" title="Unduh Excel" aria-label="Unduh Excel"><i class="fa-solid fa-file-excel"></i></button></div>');
   if (d.pertemuan) ["L", "P"].forEach(g => {
-    if (d.pertemuan[g]) tambah("pertemuan" + g, '<i class="fa-solid ' + (g === "P" ? "fa-venus" : "fa-mars") + ' t-accent mr-2"></i>Pertemuan WBP ' + (g === "P" ? "Putri" : "Putra"),
+    if (d.pertemuan[g] && (g === "L" || adaPutri())) tambah("pertemuan" + g, adaPutri() ? '<i class="fa-solid ' + (g === "P" ? "fa-venus" : "fa-mars") + ' t-accent mr-2"></i>Pertemuan WBP ' + (g === "P" ? "Putri" : "Putra") : '<i class="fa-solid fa-calendar-check t-accent mr-2"></i>Pertemuan per hari',
       bisa("act_jadwal") ? '<button type="button" class="btn btn-sm" data-ganti-baru="' + g + '" title="Buat jadwal pengganti"><i class="fa-solid fa-right-left"></i><span class="hidden sm:inline">Tukar jadwal</span></button>' : '<span class="mini muted">' + esc(d.pertemuan.label) + "</span>");
   });
   if (d.terbaru) tambah("terbaru", "Penilaian terbaru", bisa("view_monitoring") ? '<button type="button" class="btn btn-sm" data-ke="monitoring/riwayat">Lihat semua</button>' : "", true);
   if (st) tambah("perhari", "Kehadiran per hari jadwal", '<span class="mini muted">8 minggu</span>');
   if (bisa("dash_perhatian") && d.perhatian) tambah("perhatian", "Perlu perhatian", '<button type="button" class="btn btn-sm" id="pSemua">Lihat semua</button>');
   if (st) tambah("kalender", "Kalender " + BULAN[+S.hariIni.slice(5, 7) - 1], '<span class="mini muted">absensi</span>');
-  if (S.sesi && (bisa("act_absensi") || bisa("act_input_monitoring")) && d.angka) tambah("progres", "Progres hari ini", "");
+  if (S.sesi && (bisa("act_absensi") || bisa("act_input_monitoring")) && d.angka) tambah("progres", modeBulanan() ? "Progres input bulanan" : "Progres hari ini", "");
   el("d-grid").innerHTML = panel.join("") || '<div class="card kosong-isi">Belum ada data dashboard.</div>';
   const jalan = (f) => { try { f(); } catch (e) { console.warn(e); } };
   if (st) { jalan(renderTren); jalan(renderStatusAbsen); jalan(renderDonut); jalan(renderPerHari); jalan(renderKalender); }
@@ -3252,11 +3252,32 @@ function renderKpi() {
     '<div class="kpi-spark" data-spark="' + (spark || "") + '"></div></div><div class="kpi-bawah">' + bawah + "</div></div>";
   const bisaIsi = !!S.sesi;
   const pc = st ? st.bulan.pc : null;
+  const kelamin = adaPutri() ? '<span class="ml-auto"><i class="fa-solid fa-mars"></i> ' + a.L + ' · <i class="fa-solid fa-venus"></i> ' + a.P + "</span>" : "";
+  if (modeBulanan()) {
+    // Mode bulanan: data masuk dari buku sebulan sekali, jadi angka "hari ini" tidak bermakna.
+    const bln = bulanBawaan(), r = rekapBulan(bln), nmB = BULAN[+bln.slice(5, 7) - 1];
+    const lalu = bln === S.hariIni.slice(0, 7) ? (st && st.laluPenuh) : null;
+    const pcB = bln === S.hariIni.slice(0, 7) ? pc : (st && st.laluPenuh ? st.laluPenuh.pc : null);
+    const ket = r.hari ? r.tercatat + " dari " + r.hari + " hari belajar sudah diinput" : "Belum ada hari belajar";
+    box.innerHTML = '<div class="kpi-grid">' +
+      kartu("biru", "fa-user-check", "Hadir " + nmB, angka(r.h), "/ " + angka(r.j) + " sesi", '<span class="truncate">' + esc(ket) + "</span>", bisaIsi && bisa("act_absensi") ? "absensi" : "", "h") +
+      kartu("ungu", "fa-seedling", "Dinilai " + nmB, angka(r.n), "/ " + angka(r.j) + " sesi", '<span class="truncate">Diinput dari buku monitoring</span>', bisaIsi && bisa("act_input_monitoring") ? "monitoring" : "", "n") +
+      kartu("toska", "fa-users", "WBP dibina", angka(a.total), "", (st && st.baru ? '<span class="naik"><i class="fa-solid fa-arrow-up mr-1" style="font-size:11px"></i>' + st.baru + " baru</span><span>bulan ini</span>" : "") + kelamin, bisa("view_database") ? "database" : "", "j") +
+      kartu("merah", "fa-chart-line", "Kehadiran " + nmB, pcB === null || pcB === undefined ? "—" : pcB + "%", "", lalu ? teksDelta(pc, lalu.pc, "poin", "vs bulan lalu") : '<span class="muted">hadir ÷ (hadir + alpa)</span>', bisaIsi && bisa("view_absensi") ? "riwabsen" : "", "pc") + "</div>";
+    box.querySelectorAll("[data-aksi]").forEach(k => {
+      const pergi = () => { const x = k.dataset.aksi; if (x === "riwabsen") buka("absensi", "riwayat"); else if (x === "database") buka("database", ""); else { buka(x, "isi"); dialogInputBulanan(bln); } };
+      k.onclick = pergi;
+      k.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pergi(); } };
+    });
+    renderKpiSpark();
+    hitungNaik(box);
+    return;
+  }
   box.innerHTML = '<div class="kpi-grid">' +
     kartu("biru", "fa-user-check", "Hadir hari ini", angka(a.hadir), "/ " + angka(a.terjadwal), a.libur ? '<span class="t-warn">Libur: ' + esc(a.libur) + "</span>" : teksLiburJk(a.lj) ? '<span class="t-warn truncate">' + esc(teksLiburJk(a.lj)) + "</span>" : teksDelta(a.hadir, st ? rataSesi(hari, "h") : null, "", "vs rata-rata sesi"), bisaIsi && bisa("act_absensi") ? "absensi" : "", "h") +
     kartu("ungu", "fa-seedling", "Dinilai hari ini", angka(a.dinilai), "/ " + angka(a.terjadwal), (a.libur ? '<span class="t-warn">Libur: ' + esc(a.libur) + "</span>" : teksLiburJk(a.lj) ? '<span class="t-warn truncate">' + esc(teksLiburJk(a.lj)) + "</span>" : teksDelta(a.dinilai, st ? rataSesi(hari, "n") : null, "", "vs rata-rata sesi")), bisaIsi && bisa("act_input_monitoring") ? "monitoring" : "", "n") +
     kartu("toska", "fa-users", "WBP dibina", angka(a.total), "", (st && st.baru ? '<span class="naik"><i class="fa-solid fa-arrow-up mr-1" style="font-size:11px"></i>' + st.baru + " baru</span><span>bulan ini</span>" : "") +
-      '<span class="ml-auto"><i class="fa-solid fa-mars"></i> ' + a.L + ' · <i class="fa-solid fa-venus"></i> ' + a.P + "</span>", bisa("view_database") ? "database" : "", "j") +
+      kelamin, bisa("view_database") ? "database" : "", "j") +
     kartu("merah", "fa-chart-line", "Hadir bulan ini", pc === null || pc === undefined ? "—" : pc + "%", "", teksDelta(pc, st ? st.lalu.pc : null, "poin", "vs bulan lalu"), bisaIsi && bisa("view_absensi") ? "riwabsen" : "", "pc") + "</div>";
   box.querySelectorAll("[data-aksi]").forEach(k => {
     const pergi = () => { const x = k.dataset.aksi; S.tgl = S.hariIni; if (x === "riwabsen") buka("absensi", "riwayat"); else buka(x, x === "database" ? "" : "isi"); };
@@ -3349,7 +3370,7 @@ const WARNA_STATUS = { Hadir: "var(--s-baik)", Izin: "var(--s-waspada)", Sakit: 
 function renderStatusAbsen() {
   const box = el("d-status");
   if (!box) return;
-  const b = DASH.stBulan === "lalu" ? S.dash.stat.lalu : S.dash.stat.bulan;
+  const b = DASH.stBulan === "lalu" ? (S.dash.stat.laluPenuh || S.dash.stat.lalu) : S.dash.stat.bulan;
   const isi = [["Hadir", b.h], ["Izin", b.i], ["Sakit", b.s], ["Alpa", b.a]];
   const total = isi.reduce((t, x) => t + x[1], 0);
   // gaya batang lebar bergradasi: terang di atas, memudar ke bawah; tanpa garis bantu, angka di atas batang
@@ -3670,11 +3691,22 @@ function renderProgres() {
   const dinilai = d ? jadwal.filter(w => d.nil[w.id]).length : a.dinilai;
   const aktif = (S.wbps || []).filter(w => !w.ar);
   const tugas = [];
-  if (bisa("act_absensi")) tugas.push({ teks: "Isi absensi hari ini", x: diabsen, n: j, ke: "absensi/isi" });
-  if (bisa("act_input_monitoring")) tugas.push({ teks: "Isi penilaian hari ini", x: dinilai, n: j, ke: "monitoring/isi" });
+  if (modeBulanan()) {
+    // Satu tugas per bulan buku: hari belajar yang sudah disalin dari buku / semua hari belajar bulan itu.
+    const ini = S.hariIni.slice(0, 7), dulu = new Date(ini + "-01T12:00:00"); dulu.setMonth(dulu.getMonth() - 1);
+    const lalu = dulu.toISOString().slice(0, 7);
+    if (bisa("act_absensi") || bisa("act_input_monitoring")) [lalu, ini].forEach(b => {
+      const r = rekapBulan(b);
+      if (r.hari) tugas.push({ teks: "Input buku " + namaBulanDari(b) + (b === ini ? " (berjalan)" : ""), x: r.tercatat, n: r.hari, bulan: b });
+    });
+  } else {
+    if (bisa("act_absensi")) tugas.push({ teks: "Isi absensi hari ini", x: diabsen, n: j, ke: "absensi/isi" });
+    if (bisa("act_input_monitoring")) tugas.push({ teks: "Isi penilaian hari ini", x: dinilai, n: j, ke: "monitoring/isi" });
+  }
   if (bisa("view_database") && aktif.length) {
     tugas.push({ teks: "Jadwal belajar WBP lengkap", x: aktif.filter(w => (w.hr || []).length).length, n: aktif.length, ke: "database/" });
-    tugas.push({ teks: "Jenis kelamin WBP lengkap", x: aktif.filter(w => w.jk).length, n: aktif.length, ke: "database/" });
+    tugas.push({ teks: "Status napi/tahanan WBP lengkap", x: aktif.filter(w => w.sh).length, n: aktif.length, ke: "database/" });
+    if (aktif.some(w => !w.jk)) tugas.push({ teks: "Jenis kelamin WBP lengkap", x: aktif.filter(w => w.jk).length, n: aktif.length, ke: "database/" });
   }
   box.innerHTML = '<div class="grid gap-1">' + tugas.map((t, i) => {
     const pc = t.n ? Math.round(t.x * 100 / t.n) : 100, beres = pc >= 100;
@@ -3683,7 +3715,11 @@ function renderProgres() {
       '<span class="kecil font-semibold num" style="width:42px;text-align:right">' + pc + "%</span></button>";
   }).join("") + "</div>" + (a.libur ? '<p class="mini t-warn mt-2"><i class="fa-solid fa-umbrella-beach mr-1"></i>Hari ini libur: ' + esc(a.libur) + "</p>"
     : teksLiburJk(a.lj) ? '<p class="mini t-warn mt-2"><i class="fa-solid fa-umbrella-beach mr-1"></i>Hari ini ' + esc(teksLiburJk(a.lj)).replace("Putra", "putra").replace("Putri", "putri") + "; tidak dihitung dalam tugas.</p>" : "");
-  box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { const k = tugas[+b.dataset.t].ke.split("/"); S.tgl = S.hariIni; buka(k[0], k[1]); });
+  box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
+    const t = tugas[+b.dataset.t];
+    if (t.bulan) { buka("absensi", "isi"); dialogInputBulanan(t.bulan); return; }
+    const k = t.ke.split("/"); S.tgl = S.hariIni; buka(k[0], k[1]);
+  });
 }
 
 // =====================================================================
@@ -3693,6 +3729,7 @@ function renderJuara() {
   const box = el("d-juara");
   const j = S.dash && S.dash.juara;
   if (!box || !j) return;
+  if (!adaPutri()) JUARA.jk = "L";
   const g = JUARA.jk;
   const data = j[g] || {};
   const kat = KATEGORI_JUARA.find(k => k.k === JUARA.kat) || KATEGORI_JUARA[0];
@@ -3715,10 +3752,10 @@ function renderJuara() {
     : '<div class="flex flex-wrap gap-1 mb-2" role="tablist">' + KATEGORI_JUARA.map(k => '<button type="button" role="tab" class="btn btn-sm ' + (k.k === kat.k ? "btn-primary" : "btn-ghost") + '" data-kat="' + k.k + '" aria-selected="' + (k.k === kat.k) + '" title="' + esc(k.judul + ": " + k.ket) + '"><i class="fa-solid ' + k.ikon + '"></i>' + k.pendek + "</button>").join("") + "</div>" +
       daftarJuara(kat.k, 6) + '<p class="mini muted mt-2"><b>' + esc(kat.judul) + "</b>: " + esc(kat.ket) + "</p>";
   box.innerHTML = '<div class="flex flex-wrap items-center gap-2 mb-3">' +
-    '<div class="seg"><button type="button" class="' + (g === "L" ? "on" : "") + '" data-jk="L" aria-pressed="' + (g === "L") + '">Putra</button><button type="button" class="' + (g === "P" ? "on" : "") + '" data-jk="P" aria-pressed="' + (g === "P") + '">Putri</button></div>' +
+    (adaPutri() ? '<div class="seg"><button type="button" class="' + (g === "L" ? "on" : "") + '" data-jk="L" aria-pressed="' + (g === "L") + '">Putra</button><button type="button" class="' + (g === "P" ? "on" : "") + '" data-jk="P" aria-pressed="' + (g === "P") + '">Putri</button></div>' : "") +
     '<select class="inp inp-sm" style="width:auto" id="pilihPeriode" aria-label="Periode">' + opsiPer + "</select>" +
     '<input type="month" class="inp inp-sm ' + (kustom ? "" : "hidden") + '" style="width:auto" id="bulanPeriode" value="' + (kustom ? S.periode.slice(6) : S.hariIni.slice(0, 7)) + '" max="' + S.hariIni.slice(0, 7) + '" aria-label="Bulan"></div>' +
-    isiKategori + '<p class="mini muted mt-3">' + esc(j.periode.label) + " · putra dan putri dinilai terpisah." + (j.resmi && j.resmi > j.periode.mulai ? " Dihitung mulai " + esc(tglPendek(j.resmi)) + "." : "") + "</p>";
+    isiKategori + '<p class="mini muted mt-3">' + esc(j.periode.label) + (adaPutri() ? " · putra dan putri dinilai terpisah." : ".") + (j.resmi && j.resmi > j.periode.mulai ? " Dihitung mulai " + esc(tglPendek(j.resmi)) + "." : "") + "</p>";
   box.querySelectorAll("[data-jk]").forEach(b => b.onclick = () => { JUARA.jk = b.dataset.jk; simpanLokal("cm_jk", JUARA.jk); renderJuara(); });
   box.querySelectorAll("[data-kat]").forEach(b => b.onclick = () => { JUARA.kat = b.dataset.kat; simpanLokal("cm_juara_kat", JUARA.kat); renderJuara(); });
   box.querySelectorAll("[data-wbp]").forEach(b => b.onclick = () => dialogKartuWbp(b.dataset.wbp));
@@ -4202,13 +4239,14 @@ RENDER_VIEW.monitoring = function (sub, latar) {
   const isi = bisa("act_input_monitoring"), riw = bisa("view_monitoring");
   if (latar && (el("monDaftar") || el("riw-nilaiTabel"))) { if (el("monDaftar")) gambarNilai(); return; }
   el("v-monitoring").innerHTML =
-    kepalaHal("Penilaian", isi ? "Ketuk nama WBP untuk mengisi level. Tersimpan otomatis." : "Riwayat nilai semua WBP.", isi ? '<div id="monTgl" class="flex flex-wrap items-center gap-2"></div>' : "") +
+    kepalaHal("Penilaian", isi ? (modeBulanan() ? "Level disalin dari <b>buku monitoring</b> sebulan sekali lewat <b>Input bulanan</b>. Bisa juga diisi per tanggal di bawah." : "Ketuk nama WBP untuk mengisi level. Tersimpan otomatis.") : "Riwayat nilai semua WBP.",
+      isi ? '<div class="flex flex-wrap items-center gap-2">' + (modeBulanan() ? '<button type="button" class="btn" id="monBuku"><i class="fa-solid fa-book"></i>Buku monitoring</button><button type="button" class="btn btn-primary" id="monBulanan"><i class="fa-solid fa-table-cells"></i>Input bulanan</button>' : "") + '<div id="monTgl" class="flex flex-wrap items-center gap-2"></div></div>' : "") +
     (isi ? '<div id="bag-isi"></div>' : "") +
     (riw ? '<section id="bag-riwayat" class="mt-8" style="scroll-margin-top:calc(var(--atas) + 12px)">' +
       '<div class="flex flex-wrap items-end justify-between gap-2 mb-3"><div><h2 class="h2"><i class="fa-solid fa-clock-rotate-left t-accent mr-2"></i>Riwayat penilaian</h2>' +
       '<p class="mini muted mt-1">Semua nilai yang pernah diisi' + (bisa("act_edit_riwayat") ? ", bisa diubah atau dihapus bila salah" : "") + ".</p></div></div>" +
       '<div id="riwNilaiWadah"></div></section>' : "");
-  if (isi) { renderIsiNilai(); cekHariSegar(S.tgl || S.hariIni); }
+  if (isi) { if (el("monBulanan")) { el("monBuku").onclick = dialogBukuMonitoring; el("monBulanan").onclick = () => dialogInputBulanan(); } renderIsiNilai(); cekHariSegar(S.tgl || S.hariIni); }
   if (riw) { RIW.nilai.limit = 20; renderRiwayat(el("riwNilaiWadah"), "nilai"); }
 };
 
@@ -4753,7 +4791,7 @@ function ambilChipHari(wadah) { return Array.from(wadah.querySelectorAll("input:
 function levelTeks(v) { return v === S.tidakIkut ? "Tidak ikut" : (v || ""); }
 function levelSah(p, v) { return v === S.tidakIkut || levelNyata(p).indexOf(v) !== -1; }
 function opsiLevel(p, nilai) {
-  return [S.tidakIkut].concat(levelNyata(p)).map(x => '<option value="' + esc(x) + '"' + (x === nilai ? " selected" : "") + ">" + esc(levelTeks(x)) + "</option>").join("");
+  return (nilai === S.tidakIkut ? [S.tidakIkut] : []).concat(levelNyata(p)).map(x => '<option value="' + esc(x) + '"' + (x === nilai ? " selected" : "") + ">" + esc(levelTeks(x)) + "</option>").join("");
 }
 function levelPertama(p) { return levelNyata(p)[0] || S.tidakIkut; }
 function levelTerakhir(p) { const L = levelNyata(p); return L[L.length - 1] || S.tidakIkut; }
@@ -4973,6 +5011,20 @@ function pasangKegiatan(kotak) {
 const KODE_ABSEN = { "": "", H: "Hadir", I: "Izin", S: "Sakit", A: "Alpa" };
 const URUT_KODE = ["", "H", "I", "S", "A"];
 function modeBulanan() { return !!(S.set && S.set.modeInput === "bulanan"); }
+// Rutan ini hanya punya WBP putra: pilihan/teks putri disembunyikan selama tidak ada WBP putri aktif.
+function adaPutri() { return (S.wbps || []).some(w => !w.ar && w.jk === "P"); }
+// Rekap sesi satu bulan dari statistik harian dashboard: terjadwal, hadir, dinilai, hari yang sudah tercatat.
+function rekapBulan(bln) {
+  const hari = (S.dash && S.dash.stat && S.dash.stat.hari) || [];
+  const o = { j: 0, h: 0, n: 0, hari: 0, tercatat: 0 };
+  hari.forEach(x => {
+    if (String(x.t).slice(0, 7) !== bln || !x.j) return;
+    o.j += x.j; o.h += x.h; o.n += x.n; o.hari++;
+    if (x.d || x.h || x.n) o.tercatat++;
+  });
+  return o;
+}
+function namaBulanDari(bln) { return BULAN[+bln.slice(5, 7) - 1] + " " + bln.slice(0, 4); }
 function tglTambah(t, n) { const d = new Date(t + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 // Tanggal-tanggal pada hari tertentu dalam satu bulan (yyyy-mm), tidak melewati hari ini
 function tanggalHariBulan(bln, hari) {
@@ -5806,7 +5858,7 @@ async function dialogWbp(id) {
       '<select class="inp inp-sm" id="fwAw' + i + '" aria-label="Level awal ' + p + '">' + opsiLevel(p, aw[i]) + "</select>" +
       '<select class="inp inp-sm" id="fwTg' + i + '" aria-label="Target ' + p + '">' + opsiLevel(p, tg[i]) + "</select>" +
       (w && ikutMateri(w, p) ? '<div class="col-start-2 col-span-2 mini muted">sekarang ' + esc(w.sk[i]) + (w.rk[i] && w.rk[i] !== w.sk[i] ? " · rekor " + esc(w.rk[i]) : "") + "</div>" : "") + "</div>").join("") +
-    '</div><div class="bantu">Level awal = hasil asesmen saat mulai ikut. Pilih "Tidak ikut" bila WBP tidak mengikuti materi itu.</div></div>' +
+    '</div><div class="bantu">Level awal = hasil asesmen saat mulai ikut. Semua WBP wajib mengikuti ketiga materi.</div></div>' +
     "</div></details></div>";
   const tombol = [{ teks: "Batal", nilai: null }];
   if (w) {
@@ -5896,7 +5948,7 @@ function eksporDatabase() {
   unduhExcel("data-wbp-" + S.hariIni + ".xlsx", [{ nama: "Data WBP", data: data, lebar: lebar }]);
 }
 // =====================================================================
-//  PENGATURAN (khusus admin): umum & hadiah, pengguna, hari libur, cadangan & log
+//  PENGATURAN (khusus admin): umum & papan juara, pengguna, hari libur, cadangan & log
 // =====================================================================
 const ADM = { data: null };
 
@@ -5912,7 +5964,7 @@ async function muatAdmin() {
 }
 
 const JUDUL_ADMIN = {
-  umum: ["Umum & hadiah", "Identitas aplikasi, batas pemantauan, dan aturan poin papan juara."],
+  umum: ["Umum & papan juara", "Identitas aplikasi, batas pemantauan, dan aturan poin papan juara (apresiasi, bukan hadiah barang)."],
   pengguna: ["Pengguna", "Akun admin dan guru. Guru laki-laki hanya menangani WBP putra."],
   akses: ["Hak akses", "Apa saja yang boleh dilihat dan dikerjakan guru dan pengunjung (tanpa login). Pengecualian untuk orang tertentu diatur di menu Pengguna."],
   libur: ["Libur & kegiatan", "Kegiatan rutin mingguan per blok, dan hari libur untuk semua WBP atau khusus putra / putri."],
@@ -5971,7 +6023,7 @@ function sandiAcak() {
   return Array.from(a).map(x => huruf[x % huruf.length]).join("");
 }
 
-// ---------- Umum & hadiah ----------
+// ---------- Umum & papan juara ----------
 function admUmum(box) {
   const s = ADM.data.settings;
   box.innerHTML = '<div class="grid gap-5 max-w-3xl">' +
@@ -6338,7 +6390,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.19";
+const VERSI_UI = "10.20";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
@@ -7358,7 +7410,7 @@ function fbBuatServer(SHIM) {
  * ============================================================================
  */
 
-const VERSI = "10.19";
+const VERSI = "10.20";
 const TIDAK_IKUT = "- (Tidak Ikut)";
 const PROGRAM = ["BTQ", "Sholat", "Membaca"];
 const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
@@ -8500,7 +8552,9 @@ function hitungStatistik_(M, ctx) {
   const yl = m === 1 ? y - 1 : y, ml = m === 1 ? 12 : m - 1;
   const akhirLalu = new Date(Date.UTC(yl, ml, 0)).getUTCDate();
   const laluMulai = yl + "-" + pad2_(ml) + "-01", laluAkhir = yl + "-" + pad2_(ml) + "-" + pad2_(Math.min(dd, akhirLalu));
-  const bulan = { h: 0, i: 0, s: 0, a: 0 }, lalu = { h: 0, i: 0, s: 0, a: 0 };
+  const laluUjung = yl + "-" + pad2_(ml) + "-" + pad2_(akhirLalu);
+  // lalu = bulan lalu s.d. tanggal yang sama (perbandingan adil); laluPenuh = bulan lalu seluruhnya
+  const bulan = { h: 0, i: 0, s: 0, a: 0 }, lalu = { h: 0, i: 0, s: 0, a: 0 }, laluPenuh = { h: 0, i: 0, s: 0, a: 0 };
   const kunci = { Hadir: "h", Izin: "i", Sakit: "s", Alpa: "a" };
   const perHari = HARI.map(h => ({ h: h, n: 0, tot: 0, hd: 0 }));
   // Tanggal pertama ada isian di aplikasi: hari-hari sebelumnya belum dicatat, jadi tidak dihitung "tidak hadir"
@@ -8518,7 +8572,7 @@ function hitungStatistik_(M, ctx) {
       const t = x[0], k = kunci[x[1]];
       if (x[1] === "Hadir") hadir[t] = true;
       if (t >= awalBulan && t <= hariIni) bulan[k]++;
-      else if (t >= laluMulai && t <= laluAkhir) lalu[k]++;
+      else if (t >= laluMulai && t <= laluUjung) { laluPenuh[k]++; if (t <= laluAkhir) lalu[k]++; }
     });
     hari.forEach(o => {
       const terj = wbpTerjadwal_(M, w, o.t);
@@ -8545,8 +8599,9 @@ function hitungStatistik_(M, ctx) {
   const pc = (o) => (o.h + o.a) ? Math.round(o.h * 100 / (o.h + o.a)) : null;
   bulan.pc = pc(bulan);
   lalu.pc = pc(lalu);
+  laluPenuh.pc = pc(laluPenuh);
   return {
-    hari: awalData ? hari.filter(o => o.t >= awalData) : [], awalData: awalData, bulan: bulan, lalu: lalu, baru: baru,
+    hari: awalData ? hari.filter(o => o.t >= awalData) : [], awalData: awalData, bulan: bulan, lalu: lalu, laluPenuh: laluPenuh, baru: baru,
     perHari: perHari.map(x => ({ h: x.h, n: x.n, pc: x.tot ? Math.round(x.hd * 100 / x.tot) : null }))
   };
 }
@@ -10258,8 +10313,8 @@ function savePenilaian(token, o) {
     Object.keys(nilai).forEach(k => writeSetting_(k, nilai[k]));
   });
   naikVersi_("s");
-  catat_(ctx.s, "UBAH ATURAN HADIAH", JSON.stringify(nilai) + (resmi ? " resmi " + resmi : ""));
-  return { success: true, message: "Aturan penilaian dan hadiah disimpan." };
+  catat_(ctx.s, "UBAH ATURAN POIN", JSON.stringify(nilai) + (resmi ? " resmi " + resmi : ""));
+  return { success: true, message: "Aturan poin papan juara disimpan." };
 }
 
 // ----- Pengguna -----
