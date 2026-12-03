@@ -5282,6 +5282,56 @@ function bukaCetak(html) {
   if (!j) { infoDialog("Jendela diblokir", "Izinkan pop-up untuk situs ini, lalu coba lagi.", "warn"); return; }
   j.document.open(); j.document.write(html.replace("</body>", "<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body>")); j.document.close();
 }
+// ---------- Unduh PDF dari HTML cetak (html2canvas + jsPDF dimuat saat dibutuhkan) ----------
+const _skripJanji = {};
+function muatSkrip(src, cek) {
+  if (cek()) return Promise.resolve();
+  if (_skripJanji[src]) return _skripJanji[src];
+  return (_skripJanji[src] = new Promise((ok, gagal) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => (cek() ? ok() : gagal(new Error("Pustaka PDF gagal dimuat.")));
+    s.onerror = () => { delete _skripJanji[src]; gagal(new Error("Pustaka PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.")); };
+    document.head.appendChild(s);
+  }));
+}
+// html: dokumen cetak berisi <section class="hal"> per halaman. Tiap halaman dijadikan satu halaman PDF.
+async function unduhPdfHtml(html, namaFile, kertas) {
+  const f4 = kertas === "F4", lebar = f4 ? 215 : 210, tinggi = f4 ? 330 : 297;
+  let fr = null;
+  try {
+    mulaiMuat();
+    await Promise.all([
+      muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js", () => !!window.html2canvas),
+      muatSkrip("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => !!(window.jspdf && window.jspdf.jsPDF))
+    ]);
+    fr = document.createElement("iframe");
+    fr.setAttribute("aria-hidden", "true");
+    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:" + Math.ceil(lebar * 96 / 25.4 + 4) + "px;height:1200px;border:0;visibility:hidden";
+    document.body.appendChild(fr);
+    const d = fr.contentDocument;
+    d.open(); d.write(html); d.close();
+    await new Promise(r => (d.readyState === "complete" ? r() : fr.onload = r));
+    if (d.fonts && d.fonts.ready) await d.fonts.ready;
+    const hal = Array.from(d.querySelectorAll(".hal"));
+    if (!hal.length) throw new Error("Tidak ada halaman untuk diunduh.");
+    const pdf = new window.jspdf.jsPDF({ unit: "mm", format: [lebar, tinggi], orientation: "portrait", compress: true });
+    for (let i = 0; i < hal.length; i++) {
+      const kv = await window.html2canvas(hal[i], { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: d.documentElement.scrollWidth });
+      const t = kv.height * lebar / kv.width;
+      if (i) pdf.addPage([lebar, tinggi], "portrait");
+      if (t <= tinggi) pdf.addImage(kv.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, lebar, t);
+      else { const l = kv.width * tinggi / kv.height; pdf.addImage(kv.toDataURL("image/jpeg", 0.92), "JPEG", (lebar - l) / 2, 0, l, tinggi); }
+    }
+    pdf.save(namaFile);
+    toast("PDF diunduh: " + namaFile, "ok");
+  } catch (e) {
+    infoDialog("Gagal membuat PDF", (e && e.message) || String(e), "warn");
+  } finally {
+    if (fr) fr.remove();
+    selesaiMuat();
+  }
+}
 function unduhBerkas(url, nama) { const a = document.createElement("a"); a.href = url; a.download = nama; document.body.appendChild(a); a.click(); a.remove(); }
 const FORMAT_BUKU = [
   { id: "F4-Lipat", judul: "F4 lipat", ket: "3 lembar F4 bolak-balik → buku 12 halaman (16,5 × 21,5 cm)" },
@@ -5404,11 +5454,11 @@ async function dialogJadwalBlok() {
       '<div id="jbTglWrap" class="mb-3"><label class="lbl" for="jbTgl">Tanggal</label><input type="date" class="inp" id="jbTgl" value="' + esc(S.hariIni || "") + '"></div>' +
       '<div class="lbl">Blok</div><div class="flex flex-wrap gap-3 mb-3" id="jbBlok">' + bloks.map(b => '<label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" value="' + b + '" checked style="width:18px;height:18px">Blok ' + b + "</label>").join("") + "</div>" +
       '<div class="lbl">Kertas</div><div class="flex gap-3" id="jbKertas"><label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="jbK" value="A4" checked style="width:18px;height:18px">A4</label><label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="jbK" value="F4" style="width:18px;height:18px">F4</label></div>',
-    tombol: [{ teks: "Batal", nilai: null }, { teks: '<i class="fa-solid fa-print"></i>Cetak', nilai: "ok", kelas: "btn-primary", utama: true }],
-    ambil: async (root) => {
+    tombol: [{ teks: "Batal", nilai: null }, { teks: '<i class="fa-solid fa-print"></i>Cetak', nilai: "cetak", ringkas: "Cetak" }, { teks: '<i class="fa-solid fa-file-arrow-down"></i>Unduh PDF', nilai: "pdf", kelas: "btn-primary", utama: true, ringkas: "Unduh PDF" }],
+    ambil: async (root, tb) => {
       const b = Array.from(root.querySelectorAll("#jbBlok input:checked")).map(x => x.value);
       if (!b.length) throw new Error("Pilih minimal satu blok.");
-      return { b: b, k: root.querySelector("#jbKertas input:checked").value, m: root.querySelector("#jbMode input:checked").value, t: root.querySelector("#jbTgl").value };
+      return { b: b, k: root.querySelector("#jbKertas input:checked").value, m: root.querySelector("#jbMode input:checked").value, t: root.querySelector("#jbTgl").value, aksi: tb };
     },
     saatBuka: (root) => {
       const atur = () => { root.querySelector("#jbTglWrap").style.display = root.querySelector("#jbMode input:checked").value === "ganti" ? "" : "none"; };
@@ -5416,7 +5466,12 @@ async function dialogJadwalBlok() {
       atur();
     }
   });
-  if (v && v.b) bukaCetak(v.m === "ganti" ? penggantiBlokHtml(v.b, v.k, v.t) : jadwalBlokHtml(v.b, v.k));
+  if (!v || !v.b) return;
+  const html = v.m === "ganti" ? penggantiBlokHtml(v.b, v.k, v.t) : jadwalBlokHtml(v.b, v.k);
+  if (v.aksi === "pdf") {
+    const nama = (v.m === "ganti" ? "Panggil-Pengganti-Blok-" + v.b.join("") + (v.t ? "-" + v.t : "") : "Jadwal-Blok-" + v.b.join("")) + "-" + v.k + ".pdf";
+    await unduhPdfHtml(html, nama, v.k);
+  } else bukaCetak(html);
 }
 
 // ---------- Tempat belajar per hari ----------
@@ -6270,7 +6325,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.16";
+const VERSI_UI = "10.17";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
