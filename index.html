@@ -5390,6 +5390,11 @@ async function unduhPdfHtml(html, namaFile, kertas) {
     if (!hal.length) throw new Error("Tidak ada halaman untuk diunduh.");
     const pdf = new window.jspdf.jsPDF({ unit: "mm", format: [lebar, tinggi], orientation: "portrait", compress: true });
     for (let i = 0; i < hal.length; i++) {
+      // Gambar satu halaman pada satu waktu: halaman lain disembunyikan supaya halaman ini selalu di posisi paling atas
+      // (render foreignObject hanya menggambar area yang tampak, sehingga halaman ke-2 dst. sebelumnya kosong).
+      hal.forEach((x, j) => { x.style.display = j === i ? "" : "none"; });
+      fr.contentWindow.scrollTo(0, 0);
+      await new Promise(r => requestAnimationFrame(() => r()));
       const opsi = { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: d.documentElement.scrollWidth };
       // foreignObject = render bawaan browser, posisi teks dalam tabel tepat. Bila gagal, pakai render biasa.
       let kv;
@@ -6411,7 +6416,7 @@ function kecilkanLogo(berkas) {
 // =====================================================================
 //  MEMUAT DATA, MASUK / KELUAR, GANTI SANDI, MULAI
 // =====================================================================
-const VERSI_UI = "10.22";
+const VERSI_UI = "10.23";
 let _muatMinta = 0, _peringatanVersi = false, _sandiTerbuka = false;
 
 // ---------- Salinan data di HP: halaman langsung tampil, data terbaru menyusul di belakang ----------
