@@ -1171,7 +1171,7 @@ function tableHtml(p, title, n) {
       <td><input data-k="${p}${i}_kerja" aria-label="${title} ${i} pekerjaan" value="${g('kerja')}"></td>
       <td><input data-k="${p}${i}_ket" aria-label="${title} ${i} keterangan" value="${g('ket')}"></td></tr>`;
   }
-  const raw = NOTE['raw_' + p] ? `<div class="raw">Tertulis di SDP: <b>${esc(NOTE['raw_' + p])}</b> <button class="ghost small" data-split="${p}">Pisah per kata</button></div>` : '';
+  const raw = NOTE['raw_' + p] ? `<div class="raw">Tertulis di SDP: <b>${esc(NOTE['raw_' + p])}</b> <button class="ghost small" data-split="${p}">Pisah otomatis</button> <button class="ghost small" data-join="${p}">Gabung jadi satu nama</button></div>` : '';
   return `<h3>${title}</h3>${raw}<div class="tbl"><table><thead><tr><th>No</th><th>Nama</th><th>L/P</th><th>Umur</th><th>Pekerjaan</th><th>Ket.</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function renderForm() {
@@ -1195,6 +1195,7 @@ function renderForm() {
     if (['pj_hub', 'pj_nama', 'tgl_lahir', 'pj_umur'].includes(el.dataset.k) || /^(ps|anak\d|sdr\d)_/.test(el.dataset.k)) autoPj();
   }));
   $('form').querySelectorAll('[data-split]').forEach((b) => b.addEventListener('click', () => splitNames(b.dataset.split)));
+  $('form').querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => joinNames(b.dataset.join)));
   Object.keys(TYPES).forEach(refreshField);
 }
 function refreshField(k) {
@@ -1215,8 +1216,28 @@ function refreshField(k) {
     : s === 'hitung' ? '<span class="pill ai">otomatis</span>' : '';
   if (k in NOTE && $('n_' + k)) $('n_' + k).textContent = NOTE[k];
 }
+// SDP menulis beberapa nama anak dalam satu baris hanya dipisah spasi.
+// Pisah otomatis per kata, tetapi kata depan nama (MUHAMMAD, SITI, NUR, ABDUL, …) digabung dengan kata sesudahnya,
+// dan BIN/BINTI digabung dengan kata sebelum & sesudahnya.
+const NAMA_DEPAN = /^(MUHAMMAD|MUHAMAD|MUHAMMED|MOHAMMAD|MOHAMAD|MOHAMMED|MOCHAMAD|MOCHAMMAD|MOCH|MOH|MUH|M|SITI|ST|SRI|NUR|ABDUL|ABD|ANDI|LALU|BAIQ|LA|WA|DG|DAENG)\.?$/;
+function smartSplit(str) {
+  const w = String(str || '').trim().split(/\s+/).filter(Boolean), out = [];
+  for (let i = 0; i < w.length; i++) {
+    let n = w[i];
+    while ((NAMA_DEPAN.test(n.split(' ').pop()) || /\.$/.test(n)) && i + 1 < w.length) n += ' ' + w[++i];
+    if (/^(BIN|BINTI)$/.test(n) && out.length && i + 1 < w.length) { out[out.length - 1] += ' ' + n + ' ' + w[++i]; continue; }
+    if (i + 1 < w.length && /^(BIN|BINTI)$/.test(w[i + 1]) && i + 2 < w.length) { n += ' ' + w[i + 1] + ' ' + w[i + 2]; i += 2; }
+    out.push(n);
+  }
+  return out;
+}
+function joinNames(p) {
+  for (let i = 1; i <= 7; i++) delete V[`${p}${i}_nama`];
+  V[`${p}1_nama`] = NOTE['raw_' + p] || '';
+  renderForm(); refreshChecks();
+}
 function splitNames(p) {
-  const words = (NOTE['raw_' + p] || '').split(/\s+/).filter(Boolean);
+  const words = smartSplit(NOTE['raw_' + p] || '');
   for (let i = 1; i <= 7; i++) delete V[`${p}${i}_nama`];
   words.slice(0, p === 'anak' ? 5 : 7).forEach((w, i) => { V[`${p}${i + 1}_nama`] = w; });
   renderForm(); refreshChecks();
@@ -1574,13 +1595,14 @@ function build(text, sdp, idt) {
   fam('ibu_nama', idt.ibu_nama); fam('ibu_alamat', idt.ibu_alamat, mapAlamat(idt.ibu_alamat));
   for (const p of ['ayah', 'ibu']) if (/ALMARHUM/.test(norm(V[p + '_alamat']))) { put(p + '_kerja', V[p + '_alamat'], 'saran', 'Orang tua telah meninggal'); }
   fam('ps_nama', idt.ps_nama); fam('ps_alamat', idt.ps_alamat, mapAlamat(idt.ps_alamat));
-  const anak = (idt.anak || []).map(norm).filter((x) => x && x !== '-'), sdr = (idt.saudara || []).map(norm).filter((x) => x && x !== '-');
+  const anakBaris = (idt.anak || []).map(norm).filter((x) => x && x !== '-');
+  const anak = anakBaris.flatMap((x) => smartSplit(x)), sdr = (idt.saudara || []).map(norm).filter((x) => x && x !== '-');
   anak.slice(0, 5).forEach((n, i) => put(`anak${i + 1}_nama`, n, 'sdp'));
   sdr.slice(0, 7).forEach((n, i) => put(`sdr${i + 1}_nama`, n, 'sdp'));
   if (anak.length > 5 || sdr.length > 7) ALERTS.push(['bad', 'Jumlah anak/saudara di SDP melebihi baris yang tersedia di LPP (5 anak, 7 saudara).']);
-  if (anak.length) NOTE.raw_anak = anak.join(' ');
+  if (anak.length) NOTE.raw_anak = anakBaris.join(' ');
   if (sdr.length) NOTE.raw_sdr = sdr.join(' ');
-  if (anak.some((n) => n.split(' ').length > 1)) ALERTS.push(['warn', `Nama anak tertulis "${anak.join(' / ')}". Bisa jadi lebih dari satu anak dalam satu baris – gunakan tombol "Pisah per kata" bila perlu, lalu isi L/P dan umur.`]);
+  if (anak.length > anakBaris.length) ALERTS.push(['warn', `Nama anak di SDP ditulis satu baris ("${anakBaris.join(' ')}"). Web memisahkannya otomatis menjadi ${anak.length} anak: ${anak.join(', ')}. Periksa – bila sebenarnya satu nama, klik "Gabung jadi satu nama".`]);
   if (anak.length || sdr.length) ALERTS.push(['info', 'L/P, umur dan pekerjaan anak/saudara tidak ada di SDP – isi manual.']);
   // penjamin (saran dari ayah)
   if (V.ayah_nama && !/ALMARHUM/.test(norm(V.ayah_alamat))) {
